@@ -1,0 +1,291 @@
+// Veltrix: notícias do mercado, cotações e alertas de alta e baixa por notificação.
+// Supabase > Edge Functions > Deploy a new function > Via Editor, nome "mercado", cole este arquivo e clique em Deploy.
+// Depois, em Details da função, DESLIGUE "Verify JWT with legacy secret" (a checagem automática chama a função sem login).
+//
+// Rotas:
+//   GET  ?noticias=ultimas|mercado|negocios|internacional|economia|cripto
+//   GET  ?cotacoes=IBOV,DOLAR,BTC,PETR4,MXRF11
+//   GET  ?vapid=1                      chave pública das notificações (criada sozinha na primeira vez)
+//   POST {acao:"inscrever", sub}       guarda o aparelho do usuário logado
+//   POST {acao:"desinscrever", endpoint}
+//   POST {acao:"teste"}                manda uma notificação de teste para o usuário logado
+//   POST {acao:"verificar"}            chamado pelo agendamento (pg_cron) a cada 15 minutos
+import { createClient } from "npm:@supabase/supabase-js@2";
+import * as webpush from "jsr:@negrel/webpush@0.5.0";
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+};
+const SITE = Deno.env.get("VX_SITE") || "https://solimoesdouglas.github.io/Veltrix/";
+const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
+
+const json = (o: unknown, status = 200, cache = "no-store") =>
+  new Response(JSON.stringify(o), { status, headers: { ...CORS, "Content-Type": "application/json", "Cache-Control": cache } });
+
+const admin = () => createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+
+/* ---------------- notícias (RSS) ---------------- */
+const gnews = (q: string) => `https://news.google.com/rss/search?q=${encodeURIComponent(q + " when:2d")}&hl=pt-BR&gl=BR&ceid=BR:pt-419`;
+const FEEDS: Record<string, { rotulo: string; urls: string[] }> = {
+  ultimas: { rotulo: "Últimas", urls: ["https://www.infomoney.com.br/feed/", gnews("mercado financeiro")] },
+  mercado: { rotulo: "Mercado", urls: ["https://www.infomoney.com.br/mercados/feed/", gnews("ibovespa ações bolsa")] },
+  negocios: { rotulo: "Negócios", urls: ["https://www.infomoney.com.br/business/feed/", gnews("empresas negócios")] },
+  internacional: { rotulo: "Internacional", urls: ["https://www.infomoney.com.br/mundo/feed/", gnews("mercados globais Wall Street")] },
+  economia: { rotulo: "Economia", urls: ["https://www.infomoney.com.br/economia/feed/", gnews("economia brasileira")] },
+  cripto: { rotulo: "Cripto", urls: ["https://www.infomoney.com.br/tudo-sobre/criptomoedas/feed/", gnews("bitcoin criptomoedas")] },
+};
+type Noticia = { titulo: string; link: string; data: string; categoria: string; imagem: string; fonte: string };
+
+const ENT: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+function texto(s = ""): string {
+  return s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/<[^>]+>/g, " ")
+    .replace(/&(#x?[0-9a-f]+|\w+);/gi, (m, e) => e[0] === "#" ? String.fromCodePoint(parseInt(e[1] === "x" || e[1] === "X" ? e.slice(2) : e.slice(1), e[1] === "x" || e[1] === "X" ? 16 : 10)) : ENT[e.toLowerCase()] ?? m)
+    .replace(/\s+/g, " ").trim();
+}
+const tag = (xml: string, t: string) => { const m = xml.match(new RegExp(`<${t}(?:\\s[^>]*)?>([\\s\\S]*?)</${t}>`, "i")); return m ? m[1] : ""; };
+function imagem(item: string): string {
+  const pads = [
+    /<media:content[^>]*url="([^"]+)"/i, /<media:thumbnail[^>]*url="([^"]+)"/i,
+    /<enclosure[^>]*url="([^"]+\.(?:jpe?g|png|webp)[^"]*)"/i, /<enclosure[^>]*type="image[^"]*"[^>]*url="([^"]+)"/i,
+    /<img[^>]*src=["']([^"']+)["']/i, /&lt;img[^&]*src=&quot;([^&]+)&quot;/i,
+  ];
+  for (const p of pads) { const m = item.match(p); if (m && /^https:\/\//.test(m[1])) return m[1].replace(/&amp;/g, "&"); }
+  return "";
+}
+export function parseRss(xml: string, rotulo: string): Noticia[] {
+  const fonteCanal = texto(tag(xml.split(/<item[\s>]/i)[0], "title"));
+  return (xml.match(/<item[\s>][\s\S]*?<\/item>/gi) || []).map((it) => {
+    let titulo = texto(tag(it, "title"));
+    let fonte = texto(tag(it, "source")) || fonteCanal.replace(/\s*[-|].*$/, "");
+    if (/news\.google\./.test(it) || /Google/.test(fonteCanal)) {
+      const m = titulo.match(/^(.*) - ([^-]+)$/); if (m) { titulo = m[1]; fonte = fonte || m[2]; }
+    }
+    const d = new Date(texto(tag(it, "pubDate")) || texto(tag(it, "dc:date")) || Date.now());
+    return {
+      titulo, fonte, link: texto(tag(it, "link")) || (it.match(/<guid[^>]*>(https?:[^<]+)</i) || [])[1] || "",
+      data: isNaN(+d) ? new Date().toISOString() : d.toISOString(),
+      categoria: (texto(tag(it, "category")) || rotulo).slice(0, 24), imagem: imagem(it),
+    };
+  }).filter((n) => n.titulo && /^https?:\/\//.test(n.link));
+}
+const memo = new Map<string, { t: number; v: unknown }>();
+async function cache<T>(k: string, ms: number, f: () => Promise<T>): Promise<T> {
+  const c = memo.get(k); if (c && Date.now() - c.t < ms) return c.v as T;
+  const v = await f(); memo.set(k, { t: Date.now(), v }); return v;
+}
+async function buscar(url: string, ms = 9000): Promise<Response> {
+  const ac = new AbortController(); const t = setTimeout(() => ac.abort(), ms);
+  try { return await fetch(url, { signal: ac.signal, headers: { "User-Agent": UA, "Accept": "*/*", "Accept-Language": "pt-BR,pt;q=0.9" } }); }
+  finally { clearTimeout(t); }
+}
+async function noticias(cat: string): Promise<Noticia[]> {
+  const f = FEEDS[cat] || FEEDS.ultimas;
+  return cache("n:" + cat, 10 * 60e3, async () => {
+    let out: Noticia[] = [];
+    for (const u of f.urls) {
+      try { const r = await buscar(u); if (r.ok) out = out.concat(parseRss(await r.text(), f.rotulo)); } catch (e) { console.warn("feed", u, String(e)); }
+      if (out.length >= 12) break;
+    }
+    const vistos = new Set<string>();
+    out = out.filter((n) => { const k = n.titulo.toLowerCase().slice(0, 60); if (vistos.has(k)) return false; vistos.add(k); return true; });
+    out.sort((a, b) => b.data.localeCompare(a.data));
+    if (!out.length) throw new Error("nenhuma fonte de notícias respondeu");
+    return out.slice(0, 40);
+  });
+}
+
+/* ---------------- cotações (Yahoo Finance) ---------------- */
+const ESPECIAIS: Record<string, { y: string; nome: string; moeda?: string }> = {
+  IBOV: { y: "^BVSP", nome: "Ibovespa", moeda: "pts" }, DOLAR: { y: "BRL=X", nome: "Dólar" }, EURO: { y: "EURBRL=X", nome: "Euro" },
+  SP500: { y: "^GSPC", nome: "S&P 500", moeda: "pts" }, BTC: { y: "BTC-BRL", nome: "Bitcoin" }, ETH: { y: "ETH-BRL", nome: "Ethereum" },
+};
+export function simbolo(s: string): { y: string; nome: string; moeda?: string } {
+  s = s.toUpperCase().trim();
+  if (ESPECIAIS[s]) return ESPECIAIS[s];
+  if (/^[A-Z]{4}\d{1,2}F?$/.test(s)) return { y: s.replace(/F$/, "") + ".SA", nome: s };
+  if (/^[A-Z0-9]{2,10}$/.test(s)) return { y: s + "-BRL", nome: s };
+  return { y: s, nome: s };
+}
+type Cot = { s: string; nome: string; preco: number; ant: number; var: number; sessao: string; moeda: string; t?: number };
+async function cotacao(s: string): Promise<Cot | null> {
+  const m = simbolo(s);
+  return cache("c:" + m.y, 4 * 60e3, async () => {
+    for (const host of ["query1", "query2"]) {
+      try {
+        const r = await buscar(`https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(m.y)}?range=1d&interval=1d`, 7000);
+        if (!r.ok) continue;
+        const meta = (await r.json())?.chart?.result?.[0]?.meta;
+        const preco = meta?.regularMarketPrice, ant = meta?.previousClose ?? meta?.chartPreviousClose;
+        if (typeof preco !== "number" || typeof ant !== "number" || !ant) continue;
+        const t = new Date((meta.regularMarketTime || Date.now() / 1000) * 1000 + (meta.gmtoffset || 0) * 1000);
+        return {
+          s: s.toUpperCase(), nome: ESPECIAIS[s.toUpperCase()] ? m.nome : (meta.shortName || m.nome).replace(/\s+/g, " ").trim(),
+          preco, ant, var: (preco - ant) / ant * 100, sessao: t.toISOString().slice(0, 10), moeda: m.moeda || meta.currency || "BRL",
+          t: (meta.regularMarketTime || Date.now() / 1000) * 1000,
+        };
+      } catch (e) { console.warn("cotação", m.y, String(e)); }
+    }
+    return null;
+  });
+}
+async function cotacoes(lista: string[]): Promise<Record<string, Cot>> {
+  const out: Record<string, Cot> = {};
+  const fila = [...new Set(lista.map((s) => s.toUpperCase().trim()).filter((s) => /^[A-Z0-9.^=-]{2,12}$/.test(s)))].slice(0, 60);
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    while (fila.length) { const s = fila.shift()!; const c = await cotacao(s); if (c) out[s] = c; }
+  }));
+  return out;
+}
+
+/* ---------------- notificações (Web Push) ---------------- */
+let appServer: webpush.ApplicationServer | null = null, chavePublica = "";
+async function vapid() {
+  if (appServer) return { appServer, chavePublica };
+  const db = admin();
+  const r = await db.from("vx_sistema").select("v").eq("k", "vapid").maybeSingle();
+  if (r.error) throw new Error("tabela vx_sistema não existe: rode supabase/mercado.sql (" + r.error.message + ")");
+  let exp = r.data?.v as webpush.ExportedVapidKeys | undefined;
+  if (!exp) {
+    exp = await webpush.exportVapidKeys(await webpush.generateVapidKeys({ extractable: true }));
+    const w = await db.from("vx_sistema").insert({ k: "vapid", v: exp });
+    if (w.error) { const again = await db.from("vx_sistema").select("v").eq("k", "vapid").single(); exp = again.data!.v; }
+  }
+  const keys = await webpush.importVapidKeys(exp!, { extractable: false });
+  appServer = await webpush.ApplicationServer.new({ contactInformation: SITE, vapidKeys: keys });
+  chavePublica = await webpush.exportApplicationServerKey(keys);
+  return { appServer, chavePublica };
+}
+type Aviso = { titulo: string; texto: string; tag: string; url?: string; dir?: "alta" | "baixa"; s?: string; data?: string };
+async function enviar(db: ReturnType<typeof admin>, userId: string, a: Aviso): Promise<number> {
+  const { appServer } = await vapid();
+  const subs = await db.from("vx_push").select("endpoint,sub").eq("user_id", userId);
+  let ok = 0;
+  for (const row of subs.data || []) {
+    try {
+      await appServer.subscribe(row.sub).pushTextMessage(JSON.stringify({ title: a.titulo, body: a.texto, tag: a.tag, url: a.url || "./#mercado" }), { urgency: webpush.Urgency.High, ttl: 6 * 3600, topic: a.tag.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32) });
+      ok++;
+    } catch (e) {
+      const st = (e as webpush.PushMessageError)?.response?.status;
+      if (st === 404 || st === 410) await db.from("vx_push").delete().eq("endpoint", row.endpoint);
+      else console.warn("push", st, String(e));
+    }
+  }
+  return ok;
+}
+async function usuario(req: Request): Promise<string> {
+  const tok = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!tok) throw new Error("entre na sua conta");
+  const r = await admin().auth.getUser(tok);
+  if (r.error || !r.data.user) throw new Error("sessão expirada, entre de novo");
+  return r.data.user.id;
+}
+
+/* ---------------- regras de alerta ---------------- */
+type RegraAtivo = { s: string; var?: number; acima?: number | null; abaixo?: number | null; off?: boolean };
+type Regras = { ligado?: boolean; mercado?: Record<string, number>; ativos?: RegraAtivo[] };
+export const MERCADO_PADRAO: Record<string, number> = { IBOV: 2, DOLAR: 1, BTC: 5 };
+const num = (v: number, d = 2) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
+export function fmtPreco(c: Cot): string {
+  if (c.moeda === "pts") return num(c.preco, 0) + " pontos";
+  return "R$ " + num(c.preco, c.preco < 1 ? 4 : 2);
+}
+export function avisos(regras: Regras, cot: Record<string, Cot>, enviados: Record<string, string>): { lista: Aviso[]; chaves: string[] } {
+  const lista: Aviso[] = [], chaves: string[] = [];
+  if (regras.ligado === false) return { lista, chaves };
+  const add = (k: string, a: Aviso) => { if (enviados[k]) return; chaves.push(k); lista.push(a); };
+  const mov = (c: Cot, lim: number, origem: string) => {
+    if (!lim || Math.abs(c.var) < lim) return;
+    if (c.t && Date.now() - c.t > 18 * 3600e3) return; // pregão antigo (fim de semana, feriado): não avisa
+    const dir = c.var > 0 ? "alta" : "baixa";
+    const verbo = c.var > 0 ? "sobe" : "cai";
+    add(`${c.s}:${dir}:${c.sessao}`, {
+      titulo: `${c.var > 0 ? "📈" : "📉"} ${ESPECIAIS[c.s] ? c.nome : c.s} ${verbo} ${num(Math.abs(c.var), 1)}% hoje`,
+      texto: `${origem}${c.nome !== c.s && !ESPECIAIS[c.s] ? c.nome + " · " : ""}Agora em ${fmtPreco(c)}. Seu alerta: variação de ${num(lim, lim % 1 ? 1 : 0)}% ou mais.`,
+      tag: `vx-${c.s}-${dir}`, dir, s: c.s, data: new Date().toISOString(),
+    });
+  };
+  const mk = { ...MERCADO_PADRAO, ...(regras.mercado || {}) };
+  for (const s of Object.keys(mk)) if (cot[s]) mov(cot[s], mk[s], "");
+  for (const r of regras.ativos || []) {
+    const c = cot[r.s?.toUpperCase()]; if (!c || r.off) continue;
+    mov(c, r.var ?? 0, "");
+    if (r.acima && c.preco >= r.acima) add(`${c.s}:acima:${r.acima}:${c.sessao}`, { titulo: `🎯 ${c.s} passou de R$ ${num(r.acima)}`, texto: `Agora em ${fmtPreco(c)} (${c.var >= 0 ? "+" : ""}${num(c.var, 1)}% hoje).`, tag: `vx-${c.s}-acima`, dir: "alta", s: c.s, data: new Date().toISOString() });
+    if (r.abaixo && c.preco <= r.abaixo) add(`${c.s}:abaixo:${r.abaixo}:${c.sessao}`, { titulo: `🔻 ${c.s} caiu abaixo de R$ ${num(r.abaixo)}`, texto: `Agora em ${fmtPreco(c)} (${c.var >= 0 ? "+" : ""}${num(c.var, 1)}% hoje).`, tag: `vx-${c.s}-abaixo`, dir: "baixa", s: c.s, data: new Date().toISOString() });
+  }
+  return { lista, chaves };
+}
+function simbolosDe(regras: Regras): string[] {
+  const mk = { ...MERCADO_PADRAO, ...(regras.mercado || {}) };
+  return [...Object.keys(mk).filter((k) => mk[k]), ...(regras.ativos || []).filter((r) => !r.off && r.s).map((r) => r.s.toUpperCase())];
+}
+async function verificar() {
+  const db = admin();
+  // trava simples: no máximo uma checagem a cada 5 minutos, mesmo se alguém chamar a função de fora
+  const tr = await db.from("vx_sistema").select("v").eq("k", "ultima_verificacao").maybeSingle();
+  if (tr.data?.v && Date.now() - Date.parse(tr.data.v as string) < 5 * 60e3) return { pulou: true };
+  await db.from("vx_sistema").upsert({ k: "ultima_verificacao", v: new Date().toISOString() });
+  const comPush = await db.from("vx_push").select("user_id");
+  const ids = [...new Set((comPush.data || []).map((r) => r.user_id))];
+  if (!ids.length) return { usuarios: 0, enviados: 0 };
+  const al = await db.from("vx_alertas").select("user_id,regras,enviados,historico").in("user_id", ids);
+  const porUser = new Map((al.data || []).map((r) => [r.user_id, r]));
+  const todas = ids.map((id) => ({ id, regras: (porUser.get(id)?.regras || {}) as Regras }));
+  const cot = await cotacoes(todas.flatMap((u) => simbolosDe(u.regras)));
+  let total = 0;
+  const hoje = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+  for (const u of todas) {
+    const row = porUser.get(u.id) || { enviados: {}, historico: [] };
+    const enviados: Record<string, string> = row.enviados || {};
+    const { lista, chaves } = avisos(u.regras, cot, enviados);
+    if (!lista.length) continue;
+    for (const a of lista) total += await enviar(db, u.id, a);
+    // guarda o que já avisou (limpa chaves com mais de 10 dias) e o histórico para a tela Mercado
+    for (const k of chaves) enviados[k] = hoje;
+    for (const k of Object.keys(enviados)) if (Date.parse(enviados[k]) < Date.now() - 10 * 864e5) delete enviados[k];
+    const historico = [...lista, ...(row.historico || [])].slice(0, 40);
+    if (porUser.has(u.id)) await db.from("vx_alertas").update({ enviados, historico }).eq("user_id", u.id);
+    else await db.from("vx_alertas").insert({ user_id: u.id, enviados, historico });
+  }
+  return { usuarios: ids.length, enviados: total, cotacoes: Object.keys(cot).length };
+}
+
+/* ---------------- servidor ---------------- */
+if (import.meta.main) Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  const url = new URL(req.url);
+  try {
+    if (req.method === "GET") {
+      const cat = url.searchParams.get("noticias");
+      if (cat !== null) return json({ categoria: cat, itens: await noticias(cat) }, 200, "public, max-age=600");
+      const cs = url.searchParams.get("cotacoes");
+      if (cs !== null) return json({ cotacoes: await cotacoes(cs.split(",")), hora: new Date().toISOString() }, 200, "public, max-age=120");
+      if (url.searchParams.has("vapid")) return json({ chave: (await vapid()).chavePublica }, 200, "public, max-age=3600");
+      return json({ ok: true, servico: "Veltrix mercado" });
+    }
+    const body = await req.json().catch(() => ({}));
+    if (body.acao === "verificar") return json(await verificar());
+    const userId = await usuario(req);
+    const db = admin();
+    if (body.acao === "inscrever") {
+      const sub = body.sub;
+      if (!sub?.endpoint || !/^https:\/\//.test(sub.endpoint) || !sub.keys?.p256dh || !sub.keys?.auth) return json({ erro: "inscrição inválida" }, 400);
+      const r = await db.from("vx_push").upsert({ endpoint: sub.endpoint, user_id: userId, sub: { endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } }, aparelho: String(body.aparelho || "").slice(0, 80) });
+      if (r.error) throw r.error;
+      return json({ ok: true });
+    }
+    if (body.acao === "desinscrever") {
+      await db.from("vx_push").delete().eq("endpoint", String(body.endpoint || "")).eq("user_id", userId);
+      return json({ ok: true });
+    }
+    if (body.acao === "teste") {
+      const n = await enviar(db, userId, { titulo: "📈 Veltrix: notificações ligadas", texto: "É assim que vão chegar os avisos de alta e baixa dos seus ativos.", tag: "vx-teste" });
+      return json({ ok: n > 0, enviados: n });
+    }
+    return json({ erro: "ação desconhecida" }, 400);
+  } catch (e) {
+    console.error(e);
+    return json({ erro: (e as Error)?.message || String(e) }, 502);
+  }
+});

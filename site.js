@@ -204,7 +204,7 @@
 
   async function entrar(u){
     if(started) return;
-    user = u; started = true;
+    user = u; started = true; window.VX_USER = u;
     await Promise.all([carregar(), indices()]);
     window.__VX_STORE = STORE;
     var nome = (u.user_metadata && u.user_metadata.nome) || "";
@@ -222,6 +222,7 @@
       return;
     }
     sb = window.supabase.createClient(CFG.url, CFG.anonKey, {auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+    window.VX_SB = sb;
     sb.auth.onAuthStateChange(function(ev, session){
       if(ev==="PASSWORD_RECOVERY"){showAuth("nova");return}
       if(ev==="SIGNED_OUT" && started){location.reload()}
