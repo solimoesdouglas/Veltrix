@@ -1,20 +1,28 @@
 """Baixa CDI (série 12), Selic (11) e IPCA (433) do Banco Central (SGS) e grava data/indices.json."""
-import datetime as dt, json, os, sys, time, urllib.request
+import datetime as dt, json, os, subprocess, sys, time
 
 BASE = "https://api.bcb.gov.br/dados/serie/bcdata.sgs.{s}/dados?formato=json&dataInicial={i}&dataFinal={f}"
 hoje = dt.date.today()
 ini = hoje.replace(year=hoje.year - 9)  # séries diárias aceitam no máximo 10 anos por consulta
 
+UAS = ["Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36", "curl/8.5.0"]
+
 def baixa(serie, inicio):
     url = BASE.format(s=serie, i=inicio.strftime("%d/%m/%Y"), f=hoje.strftime("%d/%m/%Y"))
-    for tentativa in range(4):
+    for tentativa in range(6):
+        ua = UAS[tentativa % len(UAS)]
         try:
-            req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "veltrix-indices"})
-            with urllib.request.urlopen(req, timeout=60) as r:
-                return json.load(r)
+            r = subprocess.run(["curl", "-sS", "-L", "--compressed", "-A", ua, "-H", "Cache-Control: no-cache",
+                                "-w", "\n%{http_code}", url], capture_output=True, text=True, timeout=90)
+            corpo, _, cod = r.stdout.rpartition("\n")
+            if cod == "200":
+                dados = json.loads(corpo)
+                if isinstance(dados, list) and dados:
+                    return dados
+            print(f"série {serie}: tentativa {tentativa+1}: HTTP {cod} {corpo[:200]!r} {r.stderr[:200]}", file=sys.stderr)
         except Exception as e:
             print(f"série {serie}: tentativa {tentativa+1} falhou: {e}", file=sys.stderr)
-            time.sleep(10 * (tentativa + 1))
+        time.sleep(8 * (tentativa + 1))
     raise SystemExit(f"não consegui baixar a série {serie}")
 
 def iso(d):
