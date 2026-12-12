@@ -145,13 +145,29 @@
   function fmtBR(d){return String(d.getDate()).padStart(2,"0")+"/"+String(d.getMonth()+1).padStart(2,"0")+"/"+d.getFullYear()}
   function isoBR(s){var p = s.split("/"); return p[2]+"-"+p[1]+"-"+p[0]}
   async function serieBCB(n, anos){
+    try{
     var f = new Date(), i = new Date(); i.setFullYear(i.getFullYear() - anos);
     var r = await fetch("https://api.bcb.gov.br/dados/serie/bcdata.sgs."+n+"/dados?formato=json&dataInicial="+fmtBR(i)+"&dataFinal="+fmtBR(f));
     if(!r.ok) throw new Error("BCB " + n + ": " + r.status);
     var j = await r.json(); if(!Array.isArray(j) || !j.length) throw new Error("BCB " + n + " vazio");
     return j;
+    }catch(e){throw new Error(/Failed to fetch|NetworkError|Load failed/i.test(e.message) ? "o navegador bloqueou o acesso ao Banco Central" : e.message)}
+  }
+  async function indicesFuncao(){
+    var r = await sb.functions.invoke("indices", {method:"GET"});
+    if(r.error) throw new Error("função indices: " + (r.error.message || r.error));
+    var j = r.data; if(typeof j === "string") j = JSON.parse(j);
+    if(!j || !j.cdi || !Object.keys(j.cdi).length) throw new Error("função indices vazia");
+    return j;
   }
   async function indicesBCB(){
+    try{return await indicesDireto()}
+    catch(e1){
+      try{return await indicesFuncao()}
+      catch(e2){console.warn("Veltrix: função indices", e2); throw e1}
+    }
+  }
+  async function indicesDireto(){
     var a = await Promise.all([serieBCB(12, 9), serieBCB(11, 9), serieBCB(433, 9)]);
     var o = {atualizado: new Date().toISOString().slice(0,10), fonte: "Banco Central do Brasil (SGS)", cdi:{}, selic:{}, ipca:{}};
     a[0].forEach(function(x){o.cdi[isoBR(x.data)] = parseFloat(x.valor)});
@@ -166,11 +182,11 @@
     try{loc = JSON.parse(localStorage.getItem(IDX_LS) || "null")}catch(e){}
     if(loc && loc.cdi && diasDesde(loc.atualizado) < 1){window.VX_IDX = loc; return}
     try{
-      var novo = await Promise.race([indicesBCB(), new Promise(function(_, rej){setTimeout(function(){rej(new Error("tempo"))}, 12000)})]);
+      var novo = await Promise.race([indicesBCB(), new Promise(function(_, rej){setTimeout(function(){rej(new Error("o Banco Central demorou demais para responder"))}, 20000)})]);
       window.VX_IDX = novo;
       try{localStorage.setItem(IDX_LS, JSON.stringify(novo))}catch(e){}
       return;
-    }catch(e){}
+    }catch(e){window.VX_IDX_ERR = (e && e.message) || "erro"; console.warn("Veltrix: índices do BCB", e)}
     /* sem internet ou Banco Central fora do ar: usa o que tiver, mesmo antigo */
     var cands = [arq, loc].filter(function(x){return x && x.cdi && Object.keys(x.cdi).length});
     cands.sort(function(a,b){return String(b.atualizado).localeCompare(String(a.atualizado))});

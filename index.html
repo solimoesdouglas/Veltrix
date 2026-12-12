@@ -1340,7 +1340,7 @@ $("fi").onsubmit=e=>{e.preventDefault();const A=diAct;if(!A)return;const c=iCl(A
     if(qtd){const q=Math.min(num("diQ"),p.q),pr=num("diP");if(!(q>0&&pr>=0))return;const op={id:uid(),t:"v",d,q,p:pr};a.ops.push(op);rec=r2(q*pr);if(cx)tx.push({id:uid(),tipo:"meta",inv:a.id,invOp:op.id,desc:"Venda: "+a.nome,val:-rec,data:d,cat:"Investimentos"})}
     else{const v=Math.min(num("diV"),p.atual);if(!(v>0))return;const ci=p.atual?r2(p.inv*v/p.atual):0;const op={id:uid(),t:"r",d,v:r2(v),ci};a.ops.push(op);a.atual=r2(p.atual-v);rec=v;if(cx)tx.push({id:uid(),tipo:"meta",inv:a.id,invOp:op.id,desc:"Resgate: "+a.nome,val:-r2(v),data:d,cat:"Investimentos"})}
   }else if(A.k==="preco"){const v=num("diA");if(!(v>=0))return;A.a.atual=v;A.a.atualEm=hoje;if(ixParse(A.a)&&window.VX_IDX)A.a.auto=false,A.a.autoIx=false}
-  snapInv();save();$("di").close();render();toast("Investimento atualizado");
+  autoRendAll();snapInv();save();$("di").close();render();toast("Investimento atualizado");
 };
 $("iList").onclick=e=>{const b=e.target.closest("button[data-a]");if(!b)return;const a=inv.ativos.find(x=>x.id==b.dataset.id);if(!a)return;const k=b.dataset.a;
   if(k==="auto"){delete a.auto;autoRendAll();save();render();toast("Saldo atualizado pelo índice");return}
@@ -1361,7 +1361,7 @@ function renderInv(){
   iD=ks.filter(k=>k.startsWith(y)).map(k=>({d:k,...inv.hist[k]}));
   if(antes)iD.unshift({d:y+"-01-01",...inv.hist[antes]});
   const last=iD[iD.length-1];
-  $("iCalc").textContent=last?`Calculado até o dia ${dm(last.d)}/${last.d.slice(0,4)}, com os valores que você informou`:"Adicione seus investimentos para acompanhar a rentabilidade";
+  $("iCalc").textContent=(last?`Calculado até o dia ${dm(last.d)}/${last.d.slice(0,4)}, com os valores que você informou`:"Adicione seus investimentos para acompanhar a rentabilidade")+ixStatus();
   const lr=last&&last.i?(last.a-last.i)/last.i:0,lv=last?last.a-last.i:0;
   $("iPct").innerHTML=last?sinal(lr,(Math.abs(lr)*100).toFixed(2).replace(".",",")+"%"):"—";
   $("iVal").innerHTML=last?sinal(lv,brl(Math.abs(lv))):"—";
@@ -1461,6 +1461,12 @@ function rendCalc(a){
   }
   aplica("9999");
   return {v:r2(bal),em:ultimo};
+}
+function ixStatus(){
+  if(!window.VX_SITE)return "";
+  const X=window.VX_IDX;
+  if(X&&X.cdi){const ks=Object.keys(X.cdi).sort(),u=ks[ks.length-1];return u?`. Índices do Banco Central até ${dm(u)}/${u.slice(0,4)}.`:""}
+  return window.VX_IDX_ERR?`. Não foi possível buscar os índices do Banco Central (${window.VX_IDX_ERR}).`:". Buscando índices do Banco Central…";
 }
 function autoRendAll(){
   let mud=false;
