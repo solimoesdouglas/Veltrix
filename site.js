@@ -138,13 +138,43 @@
   }
 
   /* ---------- índices (CDI, Selic, IPCA) ---------- */
+  /* 1º o arquivo do site (data/indices.json); se estiver vazio ou velho, busca direto no Banco Central
+     pelo navegador e guarda uma cópia do dia neste aparelho. */
+  var IDX_LS = "vx_idx_cache";
+  function diasDesde(iso){if(!iso) return 1e9; var p = iso.split("-").map(Number); return (Date.now() - new Date(p[0],p[1]-1,p[2]).getTime())/864e5}
+  function fmtBR(d){return String(d.getDate()).padStart(2,"0")+"/"+String(d.getMonth()+1).padStart(2,"0")+"/"+d.getFullYear()}
+  function isoBR(s){var p = s.split("/"); return p[2]+"-"+p[1]+"-"+p[0]}
+  async function serieBCB(n, anos){
+    var f = new Date(), i = new Date(); i.setFullYear(i.getFullYear() - anos);
+    var r = await fetch("https://api.bcb.gov.br/dados/serie/bcdata.sgs."+n+"/dados?formato=json&dataInicial="+fmtBR(i)+"&dataFinal="+fmtBR(f));
+    if(!r.ok) throw new Error("BCB " + n + ": " + r.status);
+    var j = await r.json(); if(!Array.isArray(j) || !j.length) throw new Error("BCB " + n + " vazio");
+    return j;
+  }
+  async function indicesBCB(){
+    var a = await Promise.all([serieBCB(12, 9), serieBCB(11, 9), serieBCB(433, 9)]);
+    var o = {atualizado: new Date().toISOString().slice(0,10), fonte: "Banco Central do Brasil (SGS)", cdi:{}, selic:{}, ipca:{}};
+    a[0].forEach(function(x){o.cdi[isoBR(x.data)] = parseFloat(x.valor)});
+    a[1].forEach(function(x){o.selic[isoBR(x.data)] = parseFloat(x.valor)});
+    a[2].forEach(function(x){o.ipca[isoBR(x.data).slice(0,7)] = parseFloat(x.valor)});
+    return o;
+  }
   async function indices(){
+    var arq = null, loc = null;
+    try{var r = await fetch("data/indices.json", {cache:"no-cache"}); if(r.ok) arq = await r.json()}catch(e){}
+    if(arq && arq.cdi && Object.keys(arq.cdi).length && diasDesde(arq.atualizado) < 4){window.VX_IDX = arq; return}
+    try{loc = JSON.parse(localStorage.getItem(IDX_LS) || "null")}catch(e){}
+    if(loc && loc.cdi && diasDesde(loc.atualizado) < 1){window.VX_IDX = loc; return}
     try{
-      var r = await fetch("data/indices.json", {cache:"no-cache"});
-      if(!r.ok) return;
-      var j = await r.json();
-      if(j && j.cdi && Object.keys(j.cdi).length) window.VX_IDX = j;
+      var novo = await Promise.race([indicesBCB(), new Promise(function(_, rej){setTimeout(function(){rej(new Error("tempo"))}, 12000)})]);
+      window.VX_IDX = novo;
+      try{localStorage.setItem(IDX_LS, JSON.stringify(novo))}catch(e){}
+      return;
     }catch(e){}
+    /* sem internet ou Banco Central fora do ar: usa o que tiver, mesmo antigo */
+    var cands = [arq, loc].filter(function(x){return x && x.cdi && Object.keys(x.cdi).length});
+    cands.sort(function(a,b){return String(b.atualizado).localeCompare(String(a.atualizado))});
+    if(cands[0]) window.VX_IDX = cands[0];
   }
 
   /* ---------- botão sair, na aba Importar e backup ---------- */

@@ -8,7 +8,7 @@ Versão do Veltrix com login e dados na nuvem, para hospedar no GitHub Pages.
 - `site.js`: tela de login, salvamento na nuvem (Supabase) e leitura dos índices.
 - `config.js`: endereço e chave pública do seu projeto Supabase.
 - `supabase/setup.sql`: cria a tabela dos seus dados com acesso só do próprio usuário.
-- `scripts/indices.py` e `.github/workflows/indices.yml`: baixam CDI, Selic e IPCA do Banco Central todo dia útil às 8h e salvam em `data/indices.json`.
+- Índices: o próprio navegador busca CDI, Selic e IPCA no Banco Central uma vez por dia e guarda uma cópia no aparelho. `scripts/indices.py` e o fluxo manual do GitHub Actions ficam como alternativa (hoje o Banco Central recusa os servidores do GitHub).
 
 ## Configurar o Supabase (uma vez)
 

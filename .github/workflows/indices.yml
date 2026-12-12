@@ -1,7 +1,7 @@
 name: Atualizar índices (CDI, Selic, IPCA)
 on:
-  schedule:
-    - cron: "0 11 * * 1-5"   # 8h de Brasília, dias úteis
+  # O Banco Central recusa os servidores do GitHub (responde 304), então a
+  # coleta diária fica no navegador (site.js). Este fluxo fica só para rodar à mão.
   workflow_dispatch: {}
 permissions:
   contents: write
