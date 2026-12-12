@@ -44,3 +44,7 @@ As chaves das notificações são criadas sozinhas na primeira vez. Não precisa
 ## Como funcionam os alertas
 
 A cada 15 minutos o Supabase confere o Ibovespa, o dólar, o bitcoin e os ativos da sua carteira (ações, FIIs e cripto cadastrados em Investimentos, mais os que você escolher acompanhar). Se a variação do dia passar do limite escolhido (padrão: Ibovespa 2%, dólar 1%, bitcoin 5%, seus ativos 3%) ou o preço passar de um valor que você definiu, chega uma notificação como "📉 Ibovespa cai 3,0% hoje". Cada aviso vem uma vez por dia por ativo. Cotações do Yahoo Finance (podem ter atraso de até 15 minutos); notícias do InfoMoney e do Google Notícias.
+
+## Segurança: saída automática
+
+Depois de **60 minutos sem usar** o Veltrix (sem tocar, digitar ou rolar a tela), a conta sai sozinha e pede o login de novo. Vale também ao reabrir o app ou o site depois desse tempo. O que estava pendente é salvo antes de sair.
