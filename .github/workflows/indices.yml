@@ -1,0 +1,24 @@
+name: Atualizar índices (CDI, Selic, IPCA)
+on:
+  schedule:
+    - cron: "0 11 * * 1-5"   # 8h de Brasília, dias úteis
+  workflow_dispatch: {}
+permissions:
+  contents: write
+jobs:
+  atualizar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python scripts/indices.py
+      - name: Salvar se mudou
+        run: |
+          if git diff --quiet -- data/indices.json; then echo "sem mudança"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/indices.json
+          git commit -m "Atualiza índices do Banco Central"
+          git push
