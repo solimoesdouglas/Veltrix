@@ -1,5 +1,5 @@
 /* Veltrix — service worker: abre sem internet (última versão salva) e mostra as notificações de alta e baixa. */
-const VERSAO = "vx-2026-12-13f";
+const VERSAO = "vx-2026-12-13g";
 const BASE = ["./", "index.html", "site.js", "app.js", "config.js", "vendor/supabase-2.119.2.js", "logo.png", "logo-light.png", "manifest.webmanifest", "icons/icon-192.png", "icons/badge-96.png"];
 
 self.addEventListener("install", (e) => {
@@ -8,18 +8,25 @@ self.addEventListener("install", (e) => {
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSAO).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
-/* Arquivos do próprio site: tenta a internet primeiro (sempre a versão nova) e usa a cópia se estiver sem conexão. */
+/* Arquivos do próprio site: abre na hora com a cópia guardada e busca a versão nova em segundo plano
+   (vale na próxima abertura). Quando sai uma versão nova deste arquivo, o app recarrega sozinho com ela. */
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  /* "no-cache" pergunta ao servidor se mudou (sem usar a cópia de 10 minutos do navegador) */
+  const navegar = req.mode === "navigate";
+  const rede = fetch(req, { cache: "no-cache" }).then((r) => {
+    if (r.ok && r.type === "basic") { const c = r.clone(); caches.open(VERSAO).then((ca) => ca.put(navegar ? "index.html" : req, c)); }
+    return r;
+  });
+  /* dados (índices) sempre da internet primeiro */
+  if (url.pathname.includes("/data/")) { e.respondWith(rede.catch(() => caches.match(req))); return; }
   e.respondWith(
-    fetch(req, { cache: "no-cache" }).then((r) => {
-      if (r.ok && r.type === "basic") { const c = r.clone(); caches.open(VERSAO).then((ca) => ca.put(req, c)); }
-      return r;
-    }).catch(() => caches.match(req, { ignoreSearch: req.mode === "navigate" }).then((r) => r || (req.mode === "navigate" ? caches.match("index.html") : Response.error())))
+    caches.match(navegar ? "index.html" : req, { ignoreSearch: true }).then((cop) => {
+      if (cop) { e.waitUntil(rede.catch(() => {})); return cop; }
+      return rede.catch(() => (navegar ? caches.match("index.html") : Response.error()));
+    })
   );
 });
 
