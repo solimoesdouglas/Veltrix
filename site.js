@@ -85,7 +85,18 @@
     var redirect = location.origin + location.pathname;
     try{
       var r;
-      if(mode==="entrar"){r = await sb.auth.signInWithPassword({email:v("vxE"),password:document.getElementById("vxP").value})}
+      if(mode==="entrar"){
+        var em = v("vxE"), pw = document.getElementById("vxP").value;
+        try{r = await sb.auth.signInWithPassword({email:em,password:pw})}
+        catch(eNet){r = {error:eNet}}
+        if(r.error && semRede(r.error)){
+          /* sem internet: confere a senha com a cópia segura guardada neste aparelho */
+          var u0 = await credOffline(em, pw);
+          if(u0){senhaMem = {email:em, senha:pw}; offline = true; await entrar(u0); return}
+          throw new Error(credSalva() ? "Sem internet e a senha não confere com a do último login neste aparelho." : "Sem internet. Para usar offline, entre uma vez com internet neste aparelho.");
+        }
+        if(!r.error && r.data && r.data.user) await guardarCred(em, pw, r.data.user);
+      }
       else if(mode==="criar"){
         r = await sb.auth.signUp({email:v("vxE"),password:document.getElementById("vxP").value,options:{data:{nome:v("vxN")},emailRedirectTo:redirect}});
         if(!r.error && !r.data.session){showAuth("entrar","Conta criada! Abra o link que enviamos para o seu e-mail e depois entre.",true);return}
@@ -96,6 +107,7 @@
       }
       else if(mode==="nova"){
         r = await sb.auth.updateUser({password:document.getElementById("vxP").value});
+        if(!r.error && r.data && r.data.user) await guardarCred(r.data.user.email, document.getElementById("vxP").value, r.data.user);
         if(!r.error){hideAuth();if(!started)await entrar(r.data.user);return}
       }
       if(r && r.error) throw r.error;
@@ -103,8 +115,49 @@
     finally{if(btn.isConnected) btn.disabled = false}
   }
 
+  /* ---------- entrar sem internet ---------- */
+  /* No login com internet guardamos só um "resumo" da senha (PBKDF2 com sal, 150 mil rodadas), nunca a senha.
+     Sem internet, a senha digitada é conferida com esse resumo. A senha fica só na memória enquanto o app
+     está aberto, para entrar na nuvem e enviar os dados assim que a conexão voltar. */
+  var CRED_LS = "vx_cred_offline", offline = false, senhaMem = null;
+  function semRede(e){var m = (e && (e.message || e.name)) || String(e); return !navigator.onLine || /fetch|network|Load failed|NetworkError|AuthRetryableFetchError|timed? ?out/i.test(m) || (e && e.status === 0)}
+  function b64(buf){return btoa(String.fromCharCode.apply(null, new Uint8Array(buf)))}
+  async function resumo(senha, sal){
+    var k = await crypto.subtle.importKey("raw", new TextEncoder().encode(senha), "PBKDF2", false, ["deriveBits"]);
+    return b64(await crypto.subtle.deriveBits({name:"PBKDF2", hash:"SHA-256", salt:Uint8Array.from(atob(sal), function(c){return c.charCodeAt(0)}), iterations:150000}, k, 256));
+  }
+  function credSalva(){try{return JSON.parse(localStorage.getItem(CRED_LS) || "null")}catch(e){return null}}
+  async function guardarCred(email, senha, u){
+    try{
+      if(!window.crypto || !crypto.subtle) return;
+      var sal = b64(crypto.getRandomValues(new Uint8Array(16)));
+      localStorage.setItem(CRED_LS, JSON.stringify({email:String(email).toLowerCase(), sal:sal, h:await resumo(senha, sal),
+        user:{id:u.id, email:u.email, user_metadata:{nome:(u.user_metadata && u.user_metadata.nome) || ""}}}));
+    }catch(e){console.warn("Veltrix: credencial offline", e)}
+  }
+  async function credOffline(email, senha){
+    var c = credSalva(); if(!c || !window.crypto || !crypto.subtle) return null;
+    if(c.email !== String(email).toLowerCase()) return null;
+    return (await resumo(senha, c.sal)) === c.h ? c.user : null;
+  }
+  /* voltou a internet no modo offline: entra na nuvem com a senha da memória e envia o que ficou guardado */
+  async function reconectar(){
+    if(!offline || !senhaMem) return !offline;
+    try{
+      var r = await sb.auth.signInWithPassword({email:senhaMem.email, password:senhaMem.senha});
+      if(r.error || !r.data.user || r.data.user.id !== user.id) return false;
+      offline = false; senhaMem = null; return true;
+    }catch(e){return false}
+  }
+
   /* ---------- armazenamento na nuvem ---------- */
   var cache = new Map(), pend = new Map(), timer = 0, syncEl = null, busy = false;
+  /* fila do que ainda não foi para a nuvem, guardada no aparelho (não se perde se fechar o app sem internet) */
+  var seq = 0;
+  function filaKey(){return "vx_fila:" + user.id}
+  function lerFila(){try{return JSON.parse(localStorage.getItem(filaKey()) || "{}")}catch(e){return {}}}
+  function gravarFila(f){try{if(Object.keys(f).length) localStorage.setItem(filaKey(), JSON.stringify(f)); else localStorage.removeItem(filaKey())}catch(e){}}
+  function enfileirar(k, val){var f = lerFila(); f[k] = {t: Date.now() + "-" + (++seq), d: val === undefined ? 1 : 0, v: val === undefined ? null : val}; gravarFila(f); return f[k].t}
   function syncMsg(t, err){
     if(!syncEl){syncEl = el('<div id="vxSync" role="status" aria-live="polite"></div>');document.body.appendChild(syncEl)}
     syncEl.textContent = t; syncEl.className = err ? "err" : ""; syncEl.hidden = !t;
@@ -113,14 +166,20 @@
   function cacheLocal(k, val){try{if(val===undefined)localStorage.removeItem(lsKey(k));else localStorage.setItem(lsKey(k), JSON.stringify(val))}catch(e){}}
   function agenda(){clearTimeout(timer); timer = setTimeout(flush, 800)}
   async function flush(){
-    if(busy || !pend.size) return;
+    if(busy || !pend.size || !user) return;
+    if(offline){
+      if(!navigator.onLine || !(await reconectar())){syncMsg("Modo offline: salvo neste aparelho, envio quando a internet voltar", true); clearTimeout(timer); timer = setTimeout(flush, 15000); return}
+    }
     busy = true; clearTimeout(timer);
+    var marcas = lerFila();
     var lote = Array.from(pend.entries()); pend.clear();
     var ups = lote.filter(function(x){return x[1]!==undefined}).map(function(x){return {user_id:user.id,k:x[0],v:x[1],updated_at:new Date().toISOString()}});
     var dels = lote.filter(function(x){return x[1]===undefined}).map(function(x){return x[0]});
     try{
       if(ups.length){var a = await sb.from("vx_kv").upsert(ups,{onConflict:"user_id,k"}); if(a.error) throw a.error}
       if(dels.length){var b = await sb.from("vx_kv").delete().eq("user_id",user.id).in("k",dels); if(b.error) throw b.error}
+      /* tira da fila só o que foi enviado e não mudou de novo enquanto enviava */
+      var f = lerFila(); lote.forEach(function(x){if(f[x[0]] && marcas[x[0]] && f[x[0]].t === marcas[x[0]].t) delete f[x[0]]}); gravarFila(f);
       syncMsg("");
     }catch(e){
       lote.forEach(function(x){if(!pend.has(x[0])) pend.set(x[0], x[1])});
@@ -129,18 +188,20 @@
     }finally{busy = false; if(pend.size) agenda()}
   }
   window.addEventListener("online", function(){if(pend.size) flush()});
+  window.addEventListener("offline", function(){if(started) syncMsg("Sem internet: pode continuar usando, envio quando voltar", true)});
   document.addEventListener("visibilitychange", function(){if(document.visibilityState==="hidden") flush()});
   window.addEventListener("pagehide", flush);
 
   var STORE = {
     get:function(k){return cache.has(k) ? cache.get(k) : undefined},
-    put:function(k,val){var c = JSON.parse(JSON.stringify(val)); cache.set(k,c); cacheLocal(k,c); pend.set(k,c); agenda()},
-    del:function(k){cache.delete(k); cacheLocal(k,undefined); pend.set(k,undefined); agenda()}
+    put:function(k,val){var c = JSON.parse(JSON.stringify(val)); cache.set(k,c); cacheLocal(k,c); enfileirar(k,c); pend.set(k,c); agenda()},
+    del:function(k){cache.delete(k); cacheLocal(k,undefined); enfileirar(k,undefined); pend.set(k,undefined); agenda()}
   };
 
   async function carregar(){
     var rows = null;
     try{
+      if(offline) throw new Error("offline");
       var r = await sb.from("vx_kv").select("k,v").eq("user_id", user.id);
       if(r.error) throw r.error; rows = r.data;
     }catch(e){rows = null}
@@ -150,8 +211,16 @@
       /* sem internet: usa a cópia deste aparelho */
       var pre = LS_PREFIX + user.id + ":";
       try{for(var i=0;i<localStorage.length;i++){var k = localStorage.key(i); if(k && k.indexOf(pre)===0) cache.set(k.slice(pre.length), JSON.parse(localStorage.getItem(k)))}}catch(e){}
-      syncMsg("Sem conexão: mostrando a cópia deste aparelho", true);
+      syncMsg(offline ? "Modo offline: seus lançamentos ficam no aparelho e são enviados quando a internet voltar" : "Sem conexão: mostrando a cópia deste aparelho", true);
     }
+    /* o que foi lançado sem internet e ainda não subiu vale mais do que a cópia da nuvem */
+    var f = lerFila(), ks = Object.keys(f);
+    ks.forEach(function(k){
+      if(f[k].d){cache.delete(k); cacheLocal(k, undefined); pend.set(k, undefined)}
+      else{cache.set(k, f[k].v); cacheLocal(k, f[k].v); pend.set(k, f[k].v)}
+    });
+    if(rows) rows.forEach(function(x){if(!f[x.k]) cacheLocal(x.k, x.v)});
+    if(ks.length){syncMsg("Enviando " + ks.length + " alteração(ões) feitas sem internet…"); agenda()}
   }
 
   /* ---------- índices (CDI, Selic, IPCA) ---------- */
@@ -305,6 +374,7 @@
     var aviso = false; try{aviso = sessionStorage.getItem("vx_saiu_inativo") === "1"; sessionStorage.removeItem("vx_saiu_inativo")}catch(e){}
     if(s.data && s.data.session) entrar(s.data.session.user);
     else if(aviso) showAuth("entrar", "Você ficou mais de 60 minutos sem usar o Veltrix e saiu da conta por segurança. Entre de novo.");
+    else if(!navigator.onLine && credSalva()) showAuth("entrar", "Sem internet: entre com a sua senha de sempre para usar o Veltrix offline.", true);
     else showAuth("entrar");
     sb.auth.onAuthStateChange(function(ev, session){if(ev==="SIGNED_IN" && session && !started && mode!=="nova") entrar(session.user)});
   };

@@ -51,3 +51,10 @@ Ao **fechar a aba do navegador ou o app** no celular, o login é esquecido e o V
 
 
 Depois de **60 minutos sem usar** o Veltrix (sem tocar, digitar ou rolar a tela), a conta sai sozinha e pede o login de novo. Vale também ao reabrir o app ou o site depois desse tempo. O que estava pendente é salvo antes de sair.
+
+## Usar sem internet
+
+- Entre **uma vez com internet** no aparelho. Depois disso, sem internet, o Veltrix abre e aceita a **mesma senha** (ela é conferida no aparelho por um resumo seguro; a senha em si não fica guardada).
+- Tudo o que você lançar sem internet fica guardado no aparelho, mesmo se fechar o app.
+- Quando a internet voltar (com o app aberto ou na próxima vez que abrir), ele envia tudo sozinho para a nuvem.
+- Se trocar a senha em outro aparelho, entre uma vez com internet para atualizar a cópia offline.
