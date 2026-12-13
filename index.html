@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="theme-color" content="#06080B">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Veltrix">
 <title>Veltrix — controle financeiro</title>
 <meta name="claude:search" content="Veltrix, aplicativo de finanças pessoais em tema escuro com verde neon, para registrar receitas e despesas, contas a pagar e a receber, cartões de crédito com faturas e parcelas, orçamento por categoria e metas de economia. Mostra saldo do mês, nota de saúde financeira, gráfico de 12 meses e permite importar extratos OFX ou CSV, baixar backup e levar os vencimentos para a agenda do celular. Parecido com um controle financeiro ou planilha de gastos, em abas, com tema claro e escuro.">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Saira:wght@700;800&display=swap" rel="stylesheet">
@@ -116,7 +123,7 @@ nav.tabs a[aria-current=page]{background:var(--brandSoft);color:var(--brand)}
   <select id="perfil" class="pill" aria-label="Perfil"></select>
   <span class="chip ok" id="salvo">● Salvo</span>
   <nav class="tabs" id="tabs" aria-label="Seções">
-    <a href="#inicio">Painel</a><a href="#salario">Salário</a><a href="#lancamentos">Lançamentos</a><a href="#contas">Contas</a><a href="#cartoes">Cartões</a><a href="#orcamento">Orçamento</a><a href="#metas">Metas</a><a href="#investimentos">Investimentos</a><a href="#relatorios">Relatórios</a><a href="#mais">Importar e backup</a>
+    <a href="#inicio">Painel</a><a href="#salario">Salário</a><a href="#lancamentos">Lançamentos</a><a href="#contas">Contas</a><a href="#cartoes">Cartões</a><a href="#orcamento">Orçamento</a><a href="#metas">Metas</a><a href="#investimentos">Investimentos</a><a href="#mercado">Mercado</a><a href="#relatorios">Relatórios</a><a href="#mais">Importar e backup</a>
   </nav>
 </div>
 <div class="tipb" id="tipb"><span class="tag">DICA</span><div><b>Tudo salvo automaticamente!</b><small>Só lançamentos marcados como pagos entram no saldo da sua conta. Compras no cartão saem do saldo quando a fatura é paga.</small></div><button id="tipPdf">Gerar relatório do mês</button><button class="tx" id="tipX" aria-label="Fechar dica">×</button></div>
@@ -487,6 +494,8 @@ body.priv .kcard b,body.priv .big,body.priv #dTot,body.priv li .v,body.priv #leg
   </form>
 </dialog>
 
+<section id="v-mercado" data-v="mercado" hidden></section>
+
 <section id="v-relatorios" data-v="relatorios" hidden>
   <section class="panel">
     <h2>Mês a mês (últimos 12 meses)</h2>
@@ -588,6 +597,7 @@ dialog::backdrop{background:rgba(10,20,25,.5)}
 <script src="config.js"></script>
 <script src="vendor/supabase-2.119.2.js"></script>
 <script src="site.js"></script>
+<script src="app.js"></script>
 <script>
 function VeltrixApp(){
 const $=id=>document.getElementById(id);
@@ -723,14 +733,18 @@ $("eye").onclick=()=>{const on=!document.body.classList.contains("priv");setPriv
 $("tipX").onclick=()=>{$("tipb").hidden=true;put("caixa_dica_off",1)};
 $("mPrev").onclick=()=>{$("mes").value=ymAdd(mes(),-1);render()};
 $("mNext").onclick=()=>{$("mes").value=ymAdd(mes(),1);render()};
-const VIEWS=["inicio","salario","lancamentos","contas","cartoes","orcamento","metas","investimentos","relatorios","mais"];
+const VIEWS=["inicio","salario","lancamentos","contas","cartoes","orcamento","metas","investimentos","mercado","relatorios","mais"];
 function route(){
   const v=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):"inicio";
   document.querySelectorAll("section[data-v]").forEach(s=>s.hidden=s.dataset.v!==v);
   document.querySelectorAll("#tabs a").forEach(a=>a.getAttribute("href")==="#"+v?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"));
   const cur=document.querySelector("#tabs a[aria-current]");if(cur)cur.scrollIntoView({block:"nearest",inline:"nearest"});
   if(v==="inicio")requestAnimationFrame(drawChart);if(v==="investimentos")requestAnimationFrame(drawInv);
+  if(v==="mercado"&&window.VX_MERCADO)VX_MERCADO.abrir(mkAtivos(),mkPrecos);
 }
+/* ações, FIIs e cripto da carteira para a tela Mercado */
+function mkAtivos(){return inv.ativos.filter(a=>["ac","fii","cr"].includes(a.cl)&&iPos(a).ativo).map(a=>({s:String(a.nome).toUpperCase().trim(),cl:a.cl}))}
+function mkPrecos(m){let n=0;inv.ativos.forEach(a=>{const s=String(a.nome).toUpperCase().trim();if(["ac","fii","cr"].includes(a.cl)&&m[s]>0){a.atual=Math.round(m[s]*1e6)/1e6;a.atualEm=hoje;n++}});if(n){snapInv();save();render()}return n}
 window.addEventListener("hashchange",route);
 
 /* ---------- perfis ---------- */
@@ -1482,6 +1496,7 @@ function render(){
   renderInicio();renderSal();renderInv();renderLista();renderContas();renderCartoes();renderOrc();renderMetas();renderRel();renderImpDest();renderCats();
 }
 fillCats($("bCat"),"out","Contas");updInfo();autoSal();autoRendAll();snapInv();render();route();
+if(window.VX_APP_START)window.VX_APP_START();
 }
 if(window.VX_BOOT)window.VX_BOOT(VeltrixApp);else VeltrixApp();
 </script>

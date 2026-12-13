@@ -7,6 +7,10 @@ Versão do Veltrix com login e dados na nuvem, para hospedar no GitHub Pages.
 - `index.html`: o app (o mesmo da versão no Claude).
 - `site.js`: tela de login, salvamento na nuvem (Supabase) e leitura dos índices.
 - `config.js`: endereço e chave pública do seu projeto Supabase.
+- `app.js`: jeito de app no celular (instalação, barra inferior), tela **Mercado** com notícias e cotações, e alertas de alta e baixa.
+- `sw.js`, `manifest.webmanifest`, `icons/`: o que faz o site virar app instalável e receber notificações.
+- `supabase/functions/mercado/index.ts`: busca notícias e cotações e envia as notificações.
+- `supabase/mercado.sql`: tabelas dos alertas e a checagem automática a cada 15 minutos.
 - `supabase/setup.sql`: cria a tabela dos seus dados com acesso só do próprio usuário.
 - Índices: o próprio navegador busca CDI, Selic e IPCA no Banco Central uma vez por dia e guarda uma cópia no aparelho. `scripts/indices.py` e o fluxo manual do GitHub Actions ficam como alternativa (hoje o Banco Central recusa os servidores do GitHub).
 
@@ -23,3 +27,24 @@ Aplicações em "CDB e Renda Fixa" e "Tesouro Direto" com a rentabilidade preenc
 ## Levar dados da versão do Claude
 
 Na versão do Claude, aba **Importar e backup > Baixar backup**. No site, entre na conta e use **Restaurar backup** com esse arquivo.
+
+## Ligar a tela Mercado e as notificações (uma vez)
+
+1. **Tabelas e checagem automática:** no Supabase, **SQL Editor > New query**, cole o conteúdo de `supabase/mercado.sql` e clique em **Run**.
+2. **Função:** em **Edge Functions > Deploy a new function > Via Editor**, dê o nome `mercado`, cole o conteúdo de `supabase/functions/mercado/index.ts` e clique em **Deploy**.
+3. Ainda na função `mercado`, abra **Details** e **desligue** a opção **Verify JWT** (ou "Enforce JWT verification"). Clique em **Save**. Sem isso a checagem automática não consegue chamar a função.
+
+As chaves das notificações são criadas sozinhas na primeira vez. Não precisa configurar nada além disso.
+
+## Instalar no celular
+
+- **iPhone (iOS 16.4 ou mais novo):** abra o site no **Safari**, toque em **Compartilhar** > **Adicionar à Tela de Início**. Abra pelo ícone novo, vá em **Mercado > Cotações e alertas > Ativar notificações**.
+- **Android:** abra no **Chrome** e toque em **Instalar** (no aviso do site ou no menu ⋮). Depois **Mercado > Cotações e alertas > Ativar notificações**.
+
+## Como funcionam os alertas
+
+A cada 15 minutos o Supabase confere o Ibovespa, o dólar, o bitcoin e os ativos da sua carteira (ações, FIIs e cripto cadastrados em Investimentos, mais os que você escolher acompanhar). Se a variação do dia passar do limite escolhido (padrão: Ibovespa 2%, dólar 1%, bitcoin 5%, seus ativos 3%) ou o preço passar de um valor que você definiu, chega uma notificação como "📉 Ibovespa cai 3,0% hoje". Cada aviso vem uma vez por dia por ativo. Cotações do Yahoo Finance (podem ter atraso de até 15 minutos); notícias do InfoMoney e do Google Notícias.
+
+## Segurança: saída automática
+
+Depois de **60 minutos sem usar** o Veltrix (sem tocar, digitar ou rolar a tela), a conta sai sozinha e pede o login de novo. Vale também ao reabrir o app ou o site depois desse tempo. O que estava pendente é salvo antes de sair.

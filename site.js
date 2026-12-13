@@ -193,6 +193,27 @@
     if(cands[0]) window.VX_IDX = cands[0];
   }
 
+  /* ---------- sai da conta depois de 60 minutos sem uso ---------- */
+  var INATIVO_MS = 60 * 60e3, ATIV_LS = "vx_ultima_atividade", ultimaGravada = 0, saindo = false;
+  function marcarAtividade(){
+    var t = Date.now(); if(t - ultimaGravada < 15e3) return;
+    ultimaGravada = t; try{localStorage.setItem(ATIV_LS, String(t))}catch(e){}
+  }
+  function ultimaAtividade(){try{return Number(localStorage.getItem(ATIV_LS) || 0)}catch(e){return 0}}
+  function inativoDemais(){var u = ultimaAtividade(); return u > 0 && Date.now() - u > INATIVO_MS}
+  async function sairPorInatividade(){
+    if(saindo) return; saindo = true;
+    try{if(started) await flush()}catch(e){}
+    try{await sb.auth.signOut()}catch(e){}
+    try{localStorage.removeItem(ATIV_LS); sessionStorage.setItem("vx_saiu_inativo", "1")}catch(e){}
+    location.reload();
+  }
+  function vigiarInatividade(){
+    ["pointerdown","keydown","touchstart","wheel","scroll"].forEach(function(ev){window.addEventListener(ev, marcarAtividade, {passive:true, capture:true})});
+    document.addEventListener("visibilitychange", function(){if(document.visibilityState === "visible" && started && inativoDemais()) sairPorInatividade()});
+    setInterval(function(){if(started && inativoDemais()) sairPorInatividade()}, 30e3);
+  }
+
   /* ---------- botão sair, na aba Importar e backup ---------- */
   function addSair(){
     var alvo = document.getElementById("v-mais"); if(!alvo || document.getElementById("vxConta")) return;
@@ -204,7 +225,8 @@
 
   async function entrar(u){
     if(started) return;
-    user = u; started = true;
+    user = u; started = true; window.VX_USER = u;
+    ultimaGravada = 0; marcarAtividade();
     await Promise.all([carregar(), indices()]);
     window.__VX_STORE = STORE;
     var nome = (u.user_metadata && u.user_metadata.nome) || "";
@@ -222,13 +244,18 @@
       return;
     }
     sb = window.supabase.createClient(CFG.url, CFG.anonKey, {auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+    window.VX_SB = sb;
     sb.auth.onAuthStateChange(function(ev, session){
       if(ev==="PASSWORD_RECOVERY"){showAuth("nova");return}
       if(ev==="SIGNED_OUT" && started){location.reload()}
     });
     var s = await sb.auth.getSession();
     if(location.hash.indexOf("type=recovery")>=0) return; /* o evento acima abre a tela de nova senha */
+    vigiarInatividade();
+    if(s.data && s.data.session && inativoDemais()){await sairPorInatividade(); return}
+    var aviso = false; try{aviso = sessionStorage.getItem("vx_saiu_inativo") === "1"; sessionStorage.removeItem("vx_saiu_inativo")}catch(e){}
     if(s.data && s.data.session) entrar(s.data.session.user);
+    else if(aviso) showAuth("entrar", "Você ficou mais de 60 minutos sem usar o Veltrix e saiu da conta por segurança. Entre de novo.");
     else showAuth("entrar");
     sb.auth.onAuthStateChange(function(ev, session){if(ev==="SIGNED_IN" && session && !started && mode!=="nova") entrar(session.user)});
   };
