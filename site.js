@@ -202,7 +202,8 @@
     var rows = null;
     try{
       if(offline) throw new Error("offline");
-      var r = await sb.from("vx_kv").select("k,v").eq("user_id", user.id);
+      /* internet lenta: depois de 6 s usa a cópia do aparelho */
+      var r = await Promise.race([sb.from("vx_kv").select("k,v").eq("user_id", user.id), new Promise(function(_, rej){setTimeout(function(){rej(new Error("lento"))}, 6000)})]);
       if(r.error) throw r.error; rows = r.data;
     }catch(e){rows = null}
     cache.clear();
@@ -261,10 +262,21 @@
     a[2].forEach(function(x){o.ipca[isoBR(x.data).slice(0,7)] = parseFloat(x.valor)});
     return o;
   }
+  /* Abre na hora com a cópia guardada no aparelho; se ela estiver velha, atualiza em segundo plano
+     (vale na próxima abertura). Só espera o Banco Central quando o aparelho não tem cópia nenhuma. */
   async function indices(){
+    var loc0 = null; try{loc0 = JSON.parse(localStorage.getItem(IDX_LS) || "null")}catch(e){}
+    if(loc0 && loc0.cdi && Object.keys(loc0.cdi).length){
+      window.VX_IDX = loc0;
+      if(diasDesde(loc0.atualizado) >= 1) setTimeout(function(){indicesBusca().catch(function(){})}, 3000);
+      return;
+    }
+    return Promise.race([indicesBusca(), new Promise(function(ok){setTimeout(ok, 8000)})]);
+  }
+  async function indicesBusca(){
     var arq = null, loc = null;
     try{var r = await fetch("data/indices.json", {cache:"no-cache"}); if(r.ok) arq = await r.json()}catch(e){}
-    if(arq && arq.cdi && Object.keys(arq.cdi).length && diasDesde(arq.atualizado) < 4){window.VX_IDX = arq; return}
+    if(arq && arq.cdi && Object.keys(arq.cdi).length && diasDesde(arq.atualizado) < 4){window.VX_IDX = arq; try{localStorage.setItem(IDX_LS, JSON.stringify(arq))}catch(e){} return}
     try{loc = JSON.parse(localStorage.getItem(IDX_LS) || "null")}catch(e){}
     if(loc && loc.cdi && diasDesde(loc.atualizado) < 1){window.VX_IDX = loc; return}
     try{
