@@ -15,9 +15,16 @@
   var swReg = null;
   if("serviceWorker" in navigator && location.protocol !== "file:"){
     window.addEventListener("load", function(){
-      navigator.serviceWorker.register("sw.js").then(function(r){swReg = r}).catch(function(e){console.warn("Veltrix: service worker", e)});
+      navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(function(r){swReg = r; r.update().catch(function(){})}).catch(function(e){console.warn("Veltrix: service worker", e)});
     });
   }
+
+  /* versão nova publicada: recarrega uma vez para mostrar as mudanças */
+  if("serviceWorker" in navigator && navigator.serviceWorker.controller){
+    var recarregou = false;
+    navigator.serviceWorker.addEventListener("controllerchange", function(){if(recarregou) return; recarregou = true; location.reload()});
+  }
+  document.addEventListener("visibilitychange", function(){if(document.visibilityState === "visible" && swReg) swReg.update().catch(function(){})});
 
   /* ---------- estilos ---------- */
   var css = `
