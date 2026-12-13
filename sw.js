@@ -1,5 +1,5 @@
 /* Veltrix — service worker: abre sem internet (última versão salva) e mostra as notificações de alta e baixa. */
-const VERSAO = "vx-2026-12-13b";
+const VERSAO = "vx-2026-12-13c";
 const BASE = ["./", "index.html", "site.js", "app.js", "config.js", "vendor/supabase-2.119.2.js", "logo.png", "logo-light.png", "manifest.webmanifest", "icons/icon-192.png", "icons/badge-96.png"];
 
 self.addEventListener("install", (e) => {
@@ -14,8 +14,9 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  /* "no-cache" pergunta ao servidor se mudou (sem usar a cópia de 10 minutos do navegador) */
   e.respondWith(
-    fetch(req).then((r) => {
+    fetch(req, { cache: "no-cache" }).then((r) => {
       if (r.ok && r.type === "basic") { const c = r.clone(); caches.open(VERSAO).then((ca) => ca.put(req, c)); }
       return r;
     }).catch(() => caches.match(req, { ignoreSearch: req.mode === "navigate" }).then((r) => r || (req.mode === "navigate" ? caches.match("index.html") : Response.error())))
