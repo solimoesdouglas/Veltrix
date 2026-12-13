@@ -293,6 +293,7 @@
       regras = regras || {};
     }
     regras.mercado = Object.assign({}, PADRAO, regras.mercado || {});
+    if(regras.contas === undefined) regras.contas = true;
     regras.ativos = regras.ativos || [];
     mesclar();
   }
@@ -348,7 +349,7 @@
       estadoPush = "ligado"; renderAlertas();
       var m2 = $("mkPushMsg"); if(m2){m2.textContent = "Pronto! Mandamos uma notificação de teste."; m2.className = "in"}
     }catch(e){
-      msg.textContent = /tabela|vx_|relation/i.test(e.message) ? "Falta rodar o arquivo supabase/mercado.sql no Supabase (passo a passo no README)." : e.message;
+      msg.textContent = /does not exist|não existe|relation|schema cache/i.test(e.message) ? "Falta rodar o arquivo supabase/mercado.sql no Supabase (detalhe: " + e.message + ")" : "Não deu para ativar: " + e.message;
       msg.className = "out"; btn.disabled = false;
     }
   }
@@ -376,6 +377,7 @@
   function renderAlertas(){
     var box = $("mkAl"); if(!box || !regras) {if(box) box.innerHTML = '<div class="mk-sk"></div>'; return}
     var h = painelPush();
+    h += '<section class="panel"><h2>Contas a pagar</h2><label style="display:flex;gap:12px;align-items:center;color:var(--ink);font-size:15px;cursor:pointer"><input type="checkbox" id="mkContas" style="width:22px;height:22px;accent-color:var(--brand);flex:none"'+(regras.contas===false?'':' checked')+'> Lembrar do vencimento 5 dias antes, 3 dias antes e no dia</label><p class="mut" style="font-size:13.5px;margin:6px 0 0">Vale para as contas a pagar em aberto da aba Contas (inclusive as que se repetem todo mês), em todos os perfis. Chega às 8h.</p></section>';
     h += '<section class="panel"><h2>Mercado</h2><p class="mut" style="font-size:14px;margin:-4px 0 6px">Avisar quando o dia passar desta variação (para cima ou para baixo).</p>';
     MK.forEach(function(m){var c = cot[m[0]];
       h += '<div class="mk-row"><div class="nm"><b>'+m[1]+'</b><small>'+fmtPreco(c)+'</small></div><div class="pr">'+fmtVar(c)+'</div>'+selVar("m:"+m[0], regras.mercado[m[0]])+'</div>'});
@@ -388,13 +390,14 @@
     h += '<section class="panel"><h2>Últimos alertas</h2>';
     if(!historico.length) h += '<p class="mut" style="font-size:14px;margin:0">Nenhum alerta ainda. Quando algo subir ou cair além do limite, aparece aqui e no celular.</p>';
     else h += '<ul class="mk-news" style="border:0;padding:0">' + historico.slice(0,20).map(function(a){
-      return '<li><a href="#mercado" style="cursor:default"><div class="mk-tx"><span class="mk-tag '+(a.dir||"")+'">'+(a.dir==="alta"?"Alta":a.dir==="baixa"?"Baixa":"Alerta")+(a.s?" · "+esc(a.s):"")+'</span><div class="mk-tit">'+esc(a.titulo)+'</div><div class="mk-dt">'+esc(a.texto)+' · '+esc(dataCurta(a.data))+'</div></div></a></li>'}).join("") + '</ul>';
+      return '<li><a href="'+(a.s==="CONTA"?"#contas":"#mercado")+'" style="cursor:'+(a.s==="CONTA"?"pointer":"default")+'"><div class="mk-tx"><span class="mk-tag '+(a.dir||"")+'">'+(a.s==="CONTA"?"Conta":a.dir==="alta"?"Alta":a.dir==="baixa"?"Baixa":"Alerta")+(a.s&&a.s!=="CONTA"?" · "+esc(a.s):"")+'</span><div class="mk-tit">'+esc(a.titulo)+'</div><div class="mk-dt">'+esc(a.texto)+' · '+esc(dataCurta(a.data))+'</div></div></a></li>'}).join("") + '</ul>';
     h += '</section>';
     box.innerHTML = h;
 
     var on = $("mkOn"); if(on) on.onclick = function(){ligarPush(on)};
     var off = $("mkOff"); if(off) off.onclick = desligarPush;
     var te = $("mkTeste"); if(te) te.onclick = async function(){te.disabled = true; var m = $("mkPushMsg"); try{var r = await post({acao:"teste"}); m.textContent = r.enviados ? "Teste enviado. Deve chegar em alguns segundos." : "Nenhum aparelho registrado. Desligue e ligue de novo."; m.className = r.enviados ? "in" : "out"}catch(e){m.textContent = e.message; m.className = "out"} te.disabled = false};
+    $("mkContas").onchange = function(){regras.contas = this.checked ? true : false; salvarRegras()};
     box.querySelectorAll("select[data-mk]").forEach(function(s){s.onchange = function(){regras.mercado[s.dataset.mk.slice(2)] = Number(s.value); salvarRegras()}});
     box.querySelectorAll("[data-ed]").forEach(function(b){b.onclick = function(){editar(Number(b.dataset.ed))}});
     $("mkAdd").onsubmit = function(e){

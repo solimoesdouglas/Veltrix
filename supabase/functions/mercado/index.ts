@@ -109,15 +109,34 @@ export function simbolo(s: string): { y: string; nome: string; moeda?: string } 
   return { y: s, nome: s };
 }
 type Cot = { s: string; nome: string; preco: number; ant: number; var: number; sessao: string; moeda: string; t?: number };
+const GECKO: Record<string, string> = {
+  BTC: "bitcoin", ETH: "ethereum", SOL: "solana", XRP: "ripple", ADA: "cardano", DOGE: "dogecoin", BNB: "binancecoin",
+  USDT: "tether", USDC: "usd-coin", LTC: "litecoin", DOT: "polkadot", AVAX: "avalanche-2", LINK: "chainlink", POL: "polygon-ecosystem-token", MATIC: "matic-network", TRX: "tron", SHIB: "shiba-inu",
+};
+/* cripto: CoinGecko (preço em reais e variação de 24 h), quando o Yahoo não responde */
+async function cotacaoGecko(s: string): Promise<Cot | null> {
+  const id = GECKO[s.toUpperCase()]; if (!id) return null;
+  try {
+    const r = await buscar(`https://api.coingecko.com/api/v3/simple/price?ids=${id}&vs_currencies=brl&include_24hr_change=true&include_last_updated_at=true`, 7000);
+    if (!r.ok) return null;
+    const d = (await r.json())?.[id]; const preco = d?.brl, v = d?.brl_24h_change;
+    if (typeof preco !== "number" || typeof v !== "number") return null;
+    const t = (d.last_updated_at || Date.now() / 1000) * 1000;
+    return { s: s.toUpperCase(), nome: ESPECIAIS[s.toUpperCase()]?.nome || s.toUpperCase(), preco, ant: preco / (1 + v / 100), var: v, sessao: new Date(t - 3 * 3600e3).toISOString().slice(0, 10), moeda: "BRL", t };
+  } catch (e) { console.warn("coingecko", s, String(e)); return null; }
+}
 async function cotacao(s: string): Promise<Cot | null> {
   const m = simbolo(s);
   return cache("c:" + m.y, 4 * 60e3, async () => {
     for (const host of ["query1", "query2"]) {
       try {
-        const r = await buscar(`https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(m.y)}?range=1d&interval=1d`, 7000);
+        const r = await buscar(`https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(m.y)}?range=5d&interval=1d`, 7000);
         if (!r.ok) continue;
-        const meta = (await r.json())?.chart?.result?.[0]?.meta;
-        const preco = meta?.regularMarketPrice, ant = meta?.previousClose ?? meta?.chartPreviousClose;
+        const res = (await r.json())?.chart?.result?.[0], meta = res?.meta;
+        /* fechamento anterior: do resumo, ou o penúltimo fechamento dos últimos 5 dias */
+        const closes: number[] = (res?.indicators?.quote?.[0]?.close || []).filter((x: unknown) => typeof x === "number");
+        const preco = meta?.regularMarketPrice ?? closes[closes.length - 1];
+        const ant = meta?.previousClose ?? (closes.length >= 2 ? closes[closes.length - 2] : meta?.chartPreviousClose);
         if (typeof preco !== "number" || typeof ant !== "number" || !ant) continue;
         const t = new Date((meta.regularMarketTime || Date.now() / 1000) * 1000 + (meta.gmtoffset || 0) * 1000);
         return {
@@ -127,10 +146,10 @@ async function cotacao(s: string): Promise<Cot | null> {
         };
       } catch (e) { console.warn("cotação", m.y, String(e)); }
     }
-    return null;
+    return await cotacaoGecko(s);
   });
 }
-async function cotacoes(lista: string[]): Promise<Record<string, Cot>> {
+export async function cotacoes(lista: string[]): Promise<Record<string, Cot>> {
   const out: Record<string, Cot> = {};
   const fila = [...new Set(lista.map((s) => s.toUpperCase().trim()).filter((s) => /^[A-Z0-9.^=-]{2,12}$/.test(s)))].slice(0, 60);
   await Promise.all(Array.from({ length: 6 }, async () => {
@@ -184,7 +203,7 @@ async function usuario(req: Request): Promise<string> {
 
 /* ---------------- regras de alerta ---------------- */
 type RegraAtivo = { s: string; var?: number; acima?: number | null; abaixo?: number | null; off?: boolean };
-type Regras = { ligado?: boolean; mercado?: Record<string, number>; ativos?: RegraAtivo[] };
+type Regras = { ligado?: boolean; contas?: boolean; mercado?: Record<string, number>; ativos?: RegraAtivo[] };
 export const MERCADO_PADRAO: Record<string, number> = { IBOV: 2, DOLAR: 1, BTC: 5 };
 const num = (v: number, d = 2) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
 export function fmtPreco(c: Cot): string {
@@ -220,6 +239,51 @@ function simbolosDe(regras: Regras): string[] {
   const mk = { ...MERCADO_PADRAO, ...(regras.mercado || {}) };
   return [...Object.keys(mk).filter((k) => mk[k]), ...(regras.ativos || []).filter((r) => !r.off && r.s).map((r) => r.s.toUpperCase())];
 }
+/* ---------------- lembretes de contas a pagar ---------------- */
+type Conta = { id: number | string; desc: string; val: number; venc: string; pago?: boolean; tipo?: string; n?: number; total?: number };
+export const DIAS_LEMBRETE = [5, 3, 0];
+const brl = (v: number) => "R$ " + num(v || 0);
+const dm = (iso: string) => iso.slice(8, 10) + "/" + iso.slice(5, 7);
+/* contas de todos os perfis do usuário (chaves caixa_contas e caixa_contas@perfil) */
+export function lembretesContas(rows: { k: string; v: unknown }[], hoje: string, enviados: Record<string, string>): { lista: Aviso[]; chaves: string[] } {
+  const perfis = (rows.find((r) => r.k === "caixa_perfis")?.v as { list?: { id: string; nome: string }[] } | undefined)?.list || [];
+  const nomePerfil = (id: string) => perfis.find((p) => p.id === id)?.nome || "";
+  const porDia: Record<number, { c: Conta; perfil: string; k: string }[]> = {};
+  for (const r of rows) {
+    if (!/^caixa_contas(@.+)?$/.test(r.k) || !Array.isArray(r.v)) continue;
+    const pid = r.k.includes("@") ? r.k.split("@")[1] : "p0";
+    for (const c of r.v as Conta[]) {
+      if (!c || c.pago || c.tipo === "in" || !/^\d{4}-\d{2}-\d{2}$/.test(String(c.venc))) continue;
+      const dias = Math.round((Date.parse(c.venc) - Date.parse(hoje)) / 864e5);
+      if (!DIAS_LEMBRETE.includes(dias)) continue;
+      const k = `conta:${pid}:${c.id}:${c.venc}:${dias}`;
+      if (enviados[k]) continue;
+      (porDia[dias] ||= []).push({ c, perfil: perfis.length > 1 ? nomePerfil(pid) : "", k });
+    }
+  }
+  const lista: Aviso[] = [], chaves: string[] = [];
+  const quando = (d: number) => d === 0 ? "vence hoje" : `vence em ${d} dias`;
+  for (const d of Object.keys(porDia).map(Number).sort((a, b) => a - b)) {
+    const it = porDia[d]; it.forEach((x) => chaves.push(x.k));
+    const icone = d === 0 ? "⏰" : "📅";
+    if (it.length <= 3) {
+      for (const { c, perfil } of it) lista.push({
+        titulo: `${icone} ${c.desc} ${quando(d)}`,
+        texto: `${brl(c.val)} · vencimento ${dm(c.venc)}${c.total && c.total > 1 ? ` · parcela ${c.n}/${c.total}` : ""}${perfil ? ` · ${perfil}` : ""}`,
+        tag: `vx-conta-${c.id}-${d}`, url: "./#contas", s: "CONTA", data: new Date().toISOString(),
+      });
+    } else {
+      const soma = it.reduce((t, x) => t + (x.c.val || 0), 0);
+      lista.push({
+        titulo: `${icone} ${it.length} contas ${d === 0 ? "vencem hoje" : `vencem em ${d} dias`}`,
+        texto: `${it.slice(0, 4).map((x) => x.c.desc).join(", ")}${it.length > 4 ? "…" : ""} · total ${brl(soma)}`,
+        tag: `vx-contas-${d}`, url: "./#contas", s: "CONTA", data: new Date().toISOString(),
+      });
+    }
+  }
+  return { lista, chaves };
+}
+
 async function verificar() {
   const db = admin();
   // trava simples: no máximo uma checagem a cada 5 minutos, mesmo se alguém chamar a função de fora
@@ -239,11 +303,19 @@ async function verificar() {
     const row = porUser.get(u.id) || { enviados: {}, historico: [] };
     const enviados: Record<string, string> = row.enviados || {};
     const { lista, chaves } = avisos(u.regras, cot, enviados);
+    /* lembretes de vencimento: uma vez por dia, a partir das 8h (horário de Brasília) */
+    const horaBR = new Date(Date.now() - 3 * 3600e3).getUTCHours();
+    if (u.regras.contas !== false && horaBR >= 8 && horaBR < 22) {
+      const kv = await db.from("vx_kv").select("k,v").eq("user_id", u.id).or("k.like.caixa_contas*,k.eq.caixa_perfis");
+      if (kv.error) console.warn("contas", kv.error.message);
+      const lc = lembretesContas(kv.data || [], hoje, enviados);
+      lista.push(...lc.lista); chaves.push(...lc.chaves);
+    }
     if (!lista.length) continue;
     for (const a of lista) total += await enviar(db, u.id, a);
     // guarda o que já avisou (limpa chaves com mais de 10 dias) e o histórico para a tela Mercado
     for (const k of chaves) enviados[k] = hoje;
-    for (const k of Object.keys(enviados)) if (Date.parse(enviados[k]) < Date.now() - 10 * 864e5) delete enviados[k];
+    for (const k of Object.keys(enviados)) if (Date.parse(enviados[k]) < Date.now() - 40 * 864e5) delete enviados[k];
     const historico = [...lista, ...(row.historico || [])].slice(0, 40);
     if (porUser.has(u.id)) await db.from("vx_alertas").update({ enviados, historico }).eq("user_id", u.id);
     else await db.from("vx_alertas").insert({ user_id: u.id, enviados, historico });

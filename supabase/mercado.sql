@@ -35,6 +35,10 @@ create table if not exists public.vx_sistema (k text primary key, v jsonb);
 alter table public.vx_sistema enable row level security;
 revoke all on public.vx_sistema from anon, authenticated;
 
+-- Permissões da função (o Supabase não dá acesso automático às tabelas novas)
+grant all on public.vx_sistema, public.vx_push, public.vx_alertas to service_role;
+grant select on public.vx_kv to service_role;
+
 -- Checagem automática dos preços a cada 15 minutos
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
