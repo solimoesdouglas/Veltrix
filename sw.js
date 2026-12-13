@@ -1,5 +1,5 @@
 /* Veltrix — service worker: abre sem internet (última versão salva) e mostra as notificações de alta e baixa. */
-const VERSAO = "vx-2026-12-13c";
+const VERSAO = "vx-2026-12-13d";
 const BASE = ["./", "index.html", "site.js", "app.js", "config.js", "vendor/supabase-2.119.2.js", "logo.png", "logo-light.png", "manifest.webmanifest", "icons/icon-192.png", "icons/badge-96.png"];
 
 self.addEventListener("install", (e) => {

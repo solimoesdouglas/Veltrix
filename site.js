@@ -272,7 +272,10 @@
       showAuth("entrar", "Site ainda não configurado: preencha config.js com os dados do Supabase.");
       return;
     }
-    sb = window.supabase.createClient(CFG.url, CFG.anonKey, {auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+    /* o login fica guardado só nesta aba (sessionStorage): fechou a aba ou o app, pede login de novo */
+    try{Object.keys(localStorage).forEach(function(k){if(/^sb-.*-auth-token/.test(k)) localStorage.removeItem(k)})}catch(e){}
+    var guarda = null; try{sessionStorage.setItem("vx_t","1"); sessionStorage.removeItem("vx_t"); guarda = window.sessionStorage}catch(e){}
+    sb = window.supabase.createClient(CFG.url, CFG.anonKey, {auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:guarda||undefined}});
     window.VX_SB = sb;
     sb.auth.onAuthStateChange(function(ev, session){
       if(ev==="PASSWORD_RECOVERY"){showAuth("nova");return}

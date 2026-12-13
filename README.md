@@ -47,4 +47,7 @@ A cada 15 minutos o Supabase confere o Ibovespa, o dólar, o bitcoin e os ativos
 
 ## Segurança: saída automática
 
+Ao **fechar a aba do navegador ou o app** no celular, o login é esquecido e o Veltrix pede para entrar de novo. Atualizar a página (F5) não pede login.
+
+
 Depois de **60 minutos sem usar** o Veltrix (sem tocar, digitar ou rolar a tela), a conta sai sozinha e pede o login de novo. Vale também ao reabrir o app ou o site depois desse tempo. O que estava pendente é salvo antes de sair.
