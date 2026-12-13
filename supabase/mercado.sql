@@ -43,7 +43,7 @@ select cron.schedule(
   'veltrix-alertas',
   '*/15 * * * *',
   $$ select net.http_post(
-       url := 'https://orwwyjxktiaahemcltvo.supabase.co/functions/v1/mercado',
+       url := 'https://orwwyjxktiaahemcltvo.supabase.co/functions/v1/Mercado',
        headers := '{"Content-Type": "application/json"}'::jsonb,
        body := '{"acao": "verificar"}'::jsonb,
        timeout_milliseconds := 60000
