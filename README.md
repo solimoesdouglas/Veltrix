@@ -58,3 +58,7 @@ Depois de **60 minutos sem usar** o Veltrix (sem tocar, digitar ou rolar a tela)
 - Tudo o que você lançar sem internet fica guardado no aparelho, mesmo se fechar o app.
 - Quando a internet voltar (com o app aberto ou na próxima vez que abrir), ele envia tudo sozinho para a nuvem.
 - Se trocar a senha em outro aparelho, entre uma vez com internet para atualizar a cópia offline.
+
+## Lembretes de contas a pagar
+
+Com as notificações ligadas, o Veltrix avisa **5 dias antes, 3 dias antes e no dia** do vencimento de cada conta a pagar em aberto da aba Contas (inclusive as que se repetem todo mês), em todos os perfis. O aviso chega a partir das 8h (horário de Brasília). Dá para desligar em **Mercado > Cotações e alertas > Contas a pagar**.
