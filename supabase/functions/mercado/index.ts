@@ -252,7 +252,7 @@ async function verificar() {
 }
 
 /* ---------------- servidor ---------------- */
-if (import.meta.main) Deno.serve(async (req) => {
+Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   const url = new URL(req.url);
   try {

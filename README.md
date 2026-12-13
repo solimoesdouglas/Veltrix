@@ -31,7 +31,7 @@ Na versão do Claude, aba **Importar e backup > Baixar backup**. No site, entre 
 ## Ligar a tela Mercado e as notificações (uma vez)
 
 1. **Tabelas e checagem automática:** no Supabase, **SQL Editor > New query**, cole o conteúdo de `supabase/mercado.sql` e clique em **Run**.
-2. **Função:** em **Edge Functions > Deploy a new function > Via Editor**, dê o nome `mercado`, cole o conteúdo de `supabase/functions/mercado/index.ts` e clique em **Deploy**.
+2. **Função:** em **Edge Functions > Deploy a new function > Via Editor**, dê o nome `Mercado` (o endereço deve terminar em `/functions/v1/Mercado`; se usar outro nome, coloque `funcaoMercado: "nome"` em `config.js`), cole o conteúdo de `supabase/functions/mercado/index.ts` e clique em **Deploy**.
 3. Ainda na função `mercado`, abra **Details** e **desligue** a opção **Verify JWT** (ou "Enforce JWT verification"). Clique em **Save**. Sem isso a checagem automática não consegue chamar a função.
 
 As chaves das notificações são criadas sozinhas na primeira vez. Não precisa configurar nada além disso.

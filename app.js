@@ -3,7 +3,7 @@
 (function(){
   "use strict";
   var CFG = window.VX_CONFIG || {};
-  var FN = (CFG.url || "") + "/functions/v1/mercado";
+  var FN = (CFG.url || "") + "/functions/v1/" + (CFG.funcaoMercado || "Mercado");
   var $ = function(id){return document.getElementById(id)};
   var esc = function(s){return String(s == null ? "" : s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})};
   var num = function(v,d){return Number(v).toLocaleString("pt-BR",{minimumFractionDigits:d,maximumFractionDigits:d})};
