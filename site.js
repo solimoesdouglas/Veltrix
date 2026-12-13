@@ -214,12 +214,40 @@
     setInterval(function(){if(started && inativoDemais()) sairPorInatividade()}, 30e3);
   }
 
+  /* ---------- sair da conta ---------- */
+  async function sair(){
+    try{await flush()}catch(e){}
+    try{await sb.auth.signOut()}catch(e){}
+    try{localStorage.removeItem("vx_ultima_atividade")}catch(e){}
+    location.reload();
+  }
+  window.VX_SAIR = sair;
+  function addSairTopo(){
+    var tops = document.querySelector(".tops"); if(!tops || document.getElementById("vxSairTopo")) return;
+    var b = el('<button class="tema" id="vxSairTopo" type="button" aria-label="Sair da conta"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5"/><path d="M5 12h11"/></svg><span class="tl">Sair</span></button>');
+    b.onclick = function(){if(confirmarSair(b)) sair()};
+    tops.insertBefore(b, tops.firstChild);
+  }
+  /* primeiro toque pede confirmação, o segundo (em até 4 s) sai */
+  var armado = 0;
+  function confirmarSair(b){
+    if(Date.now() - armado < 4000) return true;
+    armado = Date.now();
+    var tl = b.querySelector(".tl"), antes = tl ? tl.textContent : "";
+    if(tl){tl.textContent = "Sair?"; tl.style.display = "inline"}
+    b.setAttribute("aria-label", "Toque de novo para sair da conta"); setTimeout(function(){b.setAttribute("aria-label", "Sair da conta")}, 4000);
+    b.style.borderColor = "var(--out)"; b.style.color = "var(--out)";
+    setTimeout(function(){if(tl){tl.textContent = antes; tl.style.display = ""} b.style.borderColor = ""; b.style.color = ""}, 4000);
+    return false;
+  }
+  window.VX_CONFIRMAR_SAIR = confirmarSair;
+
   /* ---------- botão sair, na aba Importar e backup ---------- */
   function addSair(){
     var alvo = document.getElementById("v-mais"); if(!alvo || document.getElementById("vxConta")) return;
     var p = el('<section class="panel" id="vxConta"><h2>Sua conta</h2><p class="mut" style="margin:0 0 12px"></p><button class="btn ghost full" type="button">Sair da conta</button></section>');
     p.querySelector("p").textContent = "Conectado como " + (user.email || "") + ". Seus dados ficam salvos na nuvem e aparecem em qualquer aparelho em que você entrar.";
-    p.querySelector("button").onclick = async function(){await flush(); await sb.auth.signOut(); location.reload()};
+    p.querySelector("button").onclick = sair;
     alvo.appendChild(p);
   }
 
@@ -234,6 +262,7 @@
     hideAuth();
     startFn();
     addSair();
+    addSairTopo();
   }
 
   window.VX_BOOT = async function(start){

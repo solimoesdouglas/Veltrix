@@ -113,9 +113,11 @@
       var links = Array.prototype.map.call(document.querySelectorAll("#tabs a"), function(a){
         return '<a href="'+esc(a.getAttribute("href"))+'"'+(a.hasAttribute("aria-current")?' aria-current="page"':'')+'>'+esc(a.textContent)+'</a>';
       }).join("");
-      dlg.innerHTML = '<h2 id="vxMenuT">Menu</h2>'+links+'<div class="mfoot"><button class="btn ghost full" type="button" id="vxMenuX">Fechar</button></div>';
+      dlg.innerHTML = '<h2 id="vxMenuT">Menu</h2>'+links+'<div class="mfoot" style="display:grid;gap:8px"><button class="btn ghost full" type="button" id="vxMenuSair" style="color:var(--out)">Sair da conta</button><button class="btn ghost full" type="button" id="vxMenuX">Fechar</button></div>';
       dlg.querySelectorAll("a").forEach(function(a){a.onclick = function(){dlg.close()}});
       $("vxMenuX").onclick = function(){dlg.close()};
+      var ms = $("vxMenuSair"); ms.hidden = !window.VX_SAIR;
+      ms.onclick = function(){if(window.VX_CONFIRMAR_SAIR && !window.VX_CONFIRMAR_SAIR(ms)) {ms.textContent = "Toque de novo para sair"; setTimeout(function(){if(ms.isConnected) ms.textContent = "Sair da conta"}, 4000); return} window.VX_SAIR()};
       dlg.showModal();
     };
     dlg.addEventListener("click", function(e){if(e.target === dlg) dlg.close()});
