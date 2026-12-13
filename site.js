@@ -18,6 +18,11 @@
   #vxAuth .lnk{background:none;border:0;color:var(--brand);font-weight:700;cursor:pointer;padding:6px 0;min-height:36px}
   #vxAuth .msg{min-height:22px;font-size:14px;font-weight:600}
   #vxAuth .msg.err{color:var(--out)}#vxAuth .msg.ok{color:var(--in)}
+  #vxAuth .pw{position:relative;display:block}
+  #vxAuth .pw input{padding-right:52px}
+  #vxAuth .olho{position:absolute;right:4px;bottom:2px;width:44px;height:40px;border:0;background:none;color:var(--muted);cursor:pointer;display:grid;place-items:center;border-radius:8px}
+  #vxAuth .olho:hover{color:var(--ink)}
+  #vxAuth .olho svg{width:22px;height:22px}
   #vxAuth .row2{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px}
   body.vx-locked .wrap{visibility:hidden}
   #vxSync{position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:40;font-size:13px;font-weight:700;padding:6px 12px;border-radius:999px;background:var(--surface);border:1px solid var(--line);color:var(--muted)}
@@ -46,6 +51,18 @@
     if(msg){msgEl.textContent = msg; msgEl.className = "msg " + (ok ? "ok" : "err")}
     auth.querySelectorAll("[data-m]").forEach(function(b){b.onclick=function(){showAuth(b.dataset.m)}});
     auth.querySelector("#vxF").onsubmit = onSubmit;
+    /* olho para mostrar ou esconder a senha */
+    var pw = auth.querySelector("#vxP");
+    if(pw){
+      var OLHO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+      var RISCO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.6 5.1A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-2.6 3.4M6.5 6.5C3.7 8.3 2 12 2 12s3.6 7 10 7a9.8 9.8 0 0 0 5.5-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="M3 3l18 18"/></svg>';
+      var lab = pw.parentNode, wrap = document.createElement("span"); wrap.className = "pw";
+      lab.insertBefore(wrap, pw); wrap.appendChild(pw);
+      var bo = document.createElement("button"); bo.type = "button"; bo.className = "olho";
+      var mostra = function(on){pw.type = on ? "text" : "password"; bo.innerHTML = on ? RISCO : OLHO; bo.setAttribute("aria-label", on ? "Esconder senha" : "Mostrar senha"); bo.setAttribute("aria-pressed", on)};
+      mostra(false); wrap.appendChild(bo);
+      bo.onclick = function(){var p = pw.selectionStart; mostra(pw.type === "password"); pw.focus(); try{pw.setSelectionRange(p, p)}catch(e){}};
+    }
     var first = auth.querySelector("input"); if(first) first.focus();
   }
   function hideAuth(){if(auth){auth.remove();auth=null}document.body.classList.remove("vx-locked")}
