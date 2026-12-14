@@ -266,6 +266,8 @@
     var ul = $("mkNews");
     if(!itens.length){ul.innerHTML = '<li class="empty" style="padding:16px 0">Nenhuma notícia nesta categoria agora.</li>'; return}
     ul.innerHTML = itens.map(function(n, i){
+      if (!/^https?:\/\//i.test(String(n.link || ""))) n.link = "#mercado";
+      if (n.imagem && !/^https:\/\//i.test(String(n.imagem))) n.imagem = "";
       var img = n.imagem ? '<img class="mk-img" src="'+esc(n.imagem)+'" alt="" loading="'+(i<4?"eager":"lazy")+'" referrerpolicy="no-referrer" data-f="'+esc(iniciais(n.fonte))+'">' : '<div class="mk-img ph" aria-hidden="true">'+esc(iniciais(n.fonte))+'</div>';
       return '<li><a href="'+esc(n.link)+'" target="_blank" rel="noopener noreferrer">'+img+'<div class="mk-tx"><span class="mk-tag">'+esc(n.categoria)+'</span><div class="mk-tit">'+esc(n.titulo)+'</div><div class="mk-dt">'+esc(dataCurta(n.data))+(n.fonte?' · '+esc(n.fonte):'')+'</div></div></a></li>';
     }).join("");
@@ -390,7 +392,7 @@
     h += '<section class="panel"><h2>Últimos alertas</h2>';
     if(!historico.length) h += '<p class="mut" style="font-size:14px;margin:0">Nenhum alerta ainda. Quando algo subir ou cair além do limite, aparece aqui e no celular.</p>';
     else h += '<ul class="mk-news" style="border:0;padding:0">' + historico.slice(0,20).map(function(a){
-      return '<li><a href="'+(a.s==="CONTA"?"#contas":"#mercado")+'" style="cursor:'+(a.s==="CONTA"?"pointer":"default")+'"><div class="mk-tx"><span class="mk-tag '+(a.dir||"")+'">'+(a.s==="CONTA"?"Conta":a.dir==="alta"?"Alta":a.dir==="baixa"?"Baixa":"Alerta")+(a.s&&a.s!=="CONTA"?" · "+esc(a.s):"")+'</span><div class="mk-tit">'+esc(a.titulo)+'</div><div class="mk-dt">'+esc(a.texto)+' · '+esc(dataCurta(a.data))+'</div></div></a></li>'}).join("") + '</ul>';
+      return '<li><a href="'+(a.s==="CONTA"?"#contas":"#mercado")+'" style="cursor:'+(a.s==="CONTA"?"pointer":"default")+'"><div class="mk-tx"><span class="mk-tag '+esc(a.dir||"")+'">'+(a.s==="CONTA"?"Conta":a.dir==="alta"?"Alta":a.dir==="baixa"?"Baixa":"Alerta")+(a.s&&a.s!=="CONTA"?" · "+esc(a.s):"")+'</span><div class="mk-tit">'+esc(a.titulo)+'</div><div class="mk-dt">'+esc(a.texto)+' · '+esc(dataCurta(a.data))+'</div></div></a></li>'}).join("") + '</ul>';
     h += '</section>';
     box.innerHTML = h;
 

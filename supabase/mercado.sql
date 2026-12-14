@@ -42,13 +42,19 @@ grant select on public.vx_kv to service_role;
 -- Checagem automática dos preços a cada 15 minutos
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
+insert into public.vx_sistema (k, v)
+values ('cron', to_jsonb(replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '')))
+on conflict (k) do nothing;
 select cron.unschedule(jobid) from cron.job where jobname = 'veltrix-alertas';
 select cron.schedule(
   'veltrix-alertas',
   '*/15 * * * *',
   $$ select net.http_post(
        url := 'https://orwwyjxktiaahemcltvo.supabase.co/functions/v1/Mercado',
-       headers := '{"Content-Type": "application/json"}'::jsonb,
+       headers := jsonb_build_object(
+         'Content-Type', 'application/json',
+         'x-vx-cron', (select v #>> '{}' from public.vx_sistema where k = 'cron')
+       ),
        body := '{"acao": "verificar"}'::jsonb,
        timeout_milliseconds := 60000
      ) $$

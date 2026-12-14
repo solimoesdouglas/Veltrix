@@ -33,9 +33,9 @@
   function el(html){var d=document.createElement("div");d.innerHTML=html.trim();return d.firstChild}
   var MODES = {
     entrar:{t:"Entre na sua conta",f:'<label>E-mail<input id="vxE" type="email" autocomplete="email" required></label><label>Senha<input id="vxP" type="password" autocomplete="current-password" required minlength="6"></label>',b:"Entrar"},
-    criar:{t:"Crie sua conta grátis",f:'<label>Seu nome<input id="vxN" type="text" autocomplete="given-name" required maxlength="40"></label><label>E-mail<input id="vxE" type="email" autocomplete="email" required></label><label>Senha (mínimo 6 caracteres)<input id="vxP" type="password" autocomplete="new-password" required minlength="6"></label>',b:"Criar conta"},
+    criar:{t:"Crie sua conta grátis",f:'<label>Seu nome<input id="vxN" type="text" autocomplete="given-name" required maxlength="40"></label><label>E-mail<input id="vxE" type="email" autocomplete="email" required></label><label>Senha (mínimo 8 caracteres)<input id="vxP" type="password" autocomplete="new-password" required minlength="8"></label>',b:"Criar conta"},
     esqueci:{t:"Recuperar senha",f:'<label>E-mail<input id="vxE" type="email" autocomplete="email" required></label>',b:"Enviar link"},
-    nova:{t:"Escolha uma nova senha",f:'<label>Nova senha<input id="vxP" type="password" autocomplete="new-password" required minlength="6"></label>',b:"Salvar senha"}
+    nova:{t:"Escolha uma nova senha",f:'<label>Nova senha (mínimo 8 caracteres)<input id="vxP" type="password" autocomplete="new-password" required minlength="8"></label>',b:"Salvar senha"}
   };
   var auth = null, mode = "entrar";
   function showAuth(m, msg, ok){
@@ -95,7 +95,7 @@
           if(u0){senhaMem = {email:em, senha:pw}; offline = true; await entrar(u0); return}
           throw new Error(credSalva() ? "Sem internet e a senha não confere com a do último login neste aparelho." : "Sem internet. Para usar offline, entre uma vez com internet neste aparelho.");
         }
-        if(!r.error && r.data && r.data.user) await guardarCred(em, pw, r.data.user);
+        if(!r.error && r.data && r.data.user) guardarCred(em, pw, r.data.user);
       }
       else if(mode==="criar"){
         r = await sb.auth.signUp({email:v("vxE"),password:document.getElementById("vxP").value,options:{data:{nome:v("vxN")},emailRedirectTo:redirect}});
@@ -107,7 +107,7 @@
       }
       else if(mode==="nova"){
         r = await sb.auth.updateUser({password:document.getElementById("vxP").value});
-        if(!r.error && r.data && r.data.user) await guardarCred(r.data.user.email, document.getElementById("vxP").value, r.data.user);
+        if(!r.error && r.data && r.data.user) guardarCred(r.data.user.email, document.getElementById("vxP").value, r.data.user);
         if(!r.error){hideAuth();if(!started)await entrar(r.data.user);return}
       }
       if(r && r.error) throw r.error;
@@ -116,29 +116,30 @@
   }
 
   /* ---------- entrar sem internet ---------- */
-  /* No login com internet guardamos só um "resumo" da senha (PBKDF2 com sal, 150 mil rodadas), nunca a senha.
+  /* No login com internet guardamos só um "resumo" da senha (PBKDF2 com sal, 600 mil rodadas), nunca a senha.
      Sem internet, a senha digitada é conferida com esse resumo. A senha fica só na memória enquanto o app
      está aberto, para entrar na nuvem e enviar os dados assim que a conexão voltar. */
   var CRED_LS = "vx_cred_offline", offline = false, senhaMem = null;
   function semRede(e){var m = (e && (e.message || e.name)) || String(e); return !navigator.onLine || /fetch|network|Load failed|NetworkError|AuthRetryableFetchError|timed? ?out/i.test(m) || (e && e.status === 0)}
   function b64(buf){return btoa(String.fromCharCode.apply(null, new Uint8Array(buf)))}
-  async function resumo(senha, sal){
+  var RODADAS = 600000;
+  async function resumo(senha, sal, it){
     var k = await crypto.subtle.importKey("raw", new TextEncoder().encode(senha), "PBKDF2", false, ["deriveBits"]);
-    return b64(await crypto.subtle.deriveBits({name:"PBKDF2", hash:"SHA-256", salt:Uint8Array.from(atob(sal), function(c){return c.charCodeAt(0)}), iterations:150000}, k, 256));
+    return b64(await crypto.subtle.deriveBits({name:"PBKDF2", hash:"SHA-256", salt:Uint8Array.from(atob(sal), function(c){return c.charCodeAt(0)}), iterations:it || 150000}, k, 256));
   }
   function credSalva(){try{return JSON.parse(localStorage.getItem(CRED_LS) || "null")}catch(e){return null}}
   async function guardarCred(email, senha, u){
     try{
       if(!window.crypto || !crypto.subtle) return;
       var sal = b64(crypto.getRandomValues(new Uint8Array(16)));
-      localStorage.setItem(CRED_LS, JSON.stringify({email:String(email).toLowerCase(), sal:sal, h:await resumo(senha, sal),
+      localStorage.setItem(CRED_LS, JSON.stringify({email:String(email).toLowerCase(), sal:sal, it:RODADAS, h:await resumo(senha, sal, RODADAS),
         user:{id:u.id, email:u.email, user_metadata:{nome:(u.user_metadata && u.user_metadata.nome) || ""}}}));
     }catch(e){console.warn("Veltrix: credencial offline", e)}
   }
   async function credOffline(email, senha){
     var c = credSalva(); if(!c || !window.crypto || !crypto.subtle) return null;
     if(c.email !== String(email).toLowerCase()) return null;
-    return (await resumo(senha, c.sal)) === c.h ? c.user : null;
+    return (await resumo(senha, c.sal, c.it)) === c.h ? c.user : null;
   }
   /* voltou a internet no modo offline: entra na nuvem com a senha da memória e envia o que ficou guardado */
   async function reconectar(){

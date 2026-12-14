@@ -62,3 +62,13 @@ Depois de **60 minutos sem usar** o Veltrix (sem tocar, digitar ou rolar a tela)
 ## Lembretes de contas a pagar
 
 Com as notificações ligadas, o Veltrix avisa **5 dias antes, 3 dias antes e no dia** do vencimento de cada conta a pagar em aberto da aba Contas (inclusive as que se repetem todo mês), em todos os perfis. O aviso chega a partir das 8h (horário de Brasília). Dá para desligar em **Mercado > Cotações e alertas > Contas a pagar**.
+
+## Segurança
+
+Reforços aplicados (dezembro/2026):
+
+- **Função `Mercado`**: a verificação automática (`acao: "verificar"`) só aceita chamadas com o segredo do agendador (`x-vx-cron`), guardado na tabela `vx_sistema`. Inscrições de notificação só aceitam endereços dos serviços oficiais (Google, Apple, Mozilla, Microsoft), no máximo 10 aparelhos por conta; o teste de notificação tem limite de 1 a cada 30 s; mensagens de erro não expõem detalhes internos.
+- **Banco**: rode `supabase/seguranca.sql` uma vez no SQL Editor. Ele cria o segredo do agendador, refaz o agendamento com o segredo, impede que o usuário altere o histórico de alertas, limita o tamanho dos dados e confirma que todas as tabelas estão com RLS.
+- **App**: política de conteúdo (CSP) que só deixa o app falar com o próprio site, o Supabase do projeto e o Banco Central; bloqueio de abertura dentro de outro site (iframe); cores e números de backups importados são validados; exportação CSV protegida contra fórmulas; links de notícias só `http(s)`; resumo da senha offline com 600 mil rodadas (atualiza sozinho no próximo login com internet); senha nova com no mínimo 8 caracteres.
+
+Recomendado no painel do Supabase (Authentication): manter **Confirm email** ligado, **Minimum password length = 8** e, se aparecerem cadastros falsos, ligar o **CAPTCHA**.

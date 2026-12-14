@@ -151,7 +151,7 @@ async function cotacao(s: string): Promise<Cot | null> {
 }
 export async function cotacoes(lista: string[]): Promise<Record<string, Cot>> {
   const out: Record<string, Cot> = {};
-  const fila = [...new Set(lista.map((s) => s.toUpperCase().trim()).filter((s) => /^[A-Z0-9.^=-]{2,12}$/.test(s)))].slice(0, 60);
+  const fila = [...new Set(lista.map((s) => String(s).toUpperCase().trim()).filter((s) => /^[A-Z0-9.^=-]{2,12}$/.test(s)))].slice(0, 120);
   await Promise.all(Array.from({ length: 6 }, async () => {
     while (fila.length) { const s = fila.shift()!; const c = await cotacao(s); if (c) out[s] = c; }
   }));
@@ -164,7 +164,7 @@ async function vapid() {
   if (appServer) return { appServer, chavePublica };
   const db = admin();
   const r = await db.from("vx_sistema").select("v").eq("k", "vapid").maybeSingle();
-  if (r.error) throw new Error("tabela vx_sistema não existe: rode supabase/mercado.sql (" + r.error.message + ")");
+  if (r.error) { console.error("vapid", r.error); throw new ErroPublico("configuração incompleta: rode supabase/mercado.sql e supabase/seguranca.sql", 503); }
   let exp = r.data?.v as webpush.ExportedVapidKeys | undefined;
   if (!exp) {
     exp = await webpush.exportVapidKeys(await webpush.generateVapidKeys({ extractable: true }));
@@ -193,13 +193,23 @@ async function enviar(db: ReturnType<typeof admin>, userId: string, a: Aviso): P
   }
   return ok;
 }
+/* erro que pode ser mostrado ao usuário; os outros viram "erro interno" (detalhe só no log) */
+class ErroPublico extends Error { constructor(msg: string, public status = 400) { super(msg); } }
 async function usuario(req: Request): Promise<string> {
   const tok = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-  if (!tok) throw new Error("entre na sua conta");
+  if (!tok) throw new ErroPublico("entre na sua conta", 401);
   const r = await admin().auth.getUser(tok);
-  if (r.error || !r.data.user) throw new Error("sessão expirada, entre de novo");
+  if (r.error || !r.data.user) throw new ErroPublico("sessão expirada, entre de novo", 401);
   return r.data.user.id;
 }
+/* só serviços de notificação conhecidos (evita usar o servidor para chamar endereços quaisquer) */
+const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^android\.googleapis\.com$/, /(^|\.)push\.apple\.com$/, /^updates\.push\.services\.mozilla\.com$/, /(^|\.)notify\.windows\.com$/, /(^|\.)push\.services\.mozilla\.com$/];
+export function endpointValido(u: string): boolean {
+  try { const x = new URL(u); return x.protocol === "https:" && !x.port && PUSH_HOSTS.some((h) => h.test(x.hostname)) && u.length < 1024; } catch { return false; }
+}
+const B64U = /^[A-Za-z0-9_-]{16,200}={0,2}$/;
+/* trava de envio de teste: 1 a cada 30 s por usuário */
+const ultimoTeste = new Map<string, number>();
 
 /* ---------------- regras de alerta ---------------- */
 type RegraAtivo = { s: string; var?: number; acima?: number | null; abaixo?: number | null; off?: boolean };
@@ -227,7 +237,7 @@ export function avisos(regras: Regras, cot: Record<string, Cot>, enviados: Recor
   };
   const mk = { ...MERCADO_PADRAO, ...(regras.mercado || {}) };
   for (const s of Object.keys(mk)) if (cot[s]) mov(cot[s], mk[s], "");
-  for (const r of regras.ativos || []) {
+  for (const r of (Array.isArray(regras.ativos) ? regras.ativos : []).slice(0, 30)) {
     const c = cot[r.s?.toUpperCase()]; if (!c || r.off) continue;
     mov(c, r.var ?? 0, "");
     if (r.acima && c.preco >= r.acima) add(`${c.s}:acima:${r.acima}:${c.sessao}`, { titulo: `🎯 ${c.s} passou de R$ ${num(r.acima)}`, texto: `Agora em ${fmtPreco(c)} (${c.var >= 0 ? "+" : ""}${num(c.var, 1)}% hoje).`, tag: `vx-${c.s}-acima`, dir: "alta", s: c.s, data: new Date().toISOString() });
@@ -237,7 +247,7 @@ export function avisos(regras: Regras, cot: Record<string, Cot>, enviados: Recor
 }
 function simbolosDe(regras: Regras): string[] {
   const mk = { ...MERCADO_PADRAO, ...(regras.mercado || {}) };
-  return [...Object.keys(mk).filter((k) => mk[k]), ...(regras.ativos || []).filter((r) => !r.off && r.s).map((r) => r.s.toUpperCase())];
+  return [...Object.keys(MERCADO_PADRAO).filter((k) => mk[k]), ...(Array.isArray(regras.ativos) ? regras.ativos : []).slice(0, 30).filter((r) => r && !r.off && typeof r.s === "string").map((r) => r.s.toUpperCase())];
 }
 /* ---------------- lembretes de contas a pagar ---------------- */
 type Conta = { id: number | string; desc: string; val: number; venc: string; pago?: boolean; tipo?: string; n?: number; total?: number };
@@ -284,8 +294,13 @@ export function lembretesContas(rows: { k: string; v: unknown }[], hoje: string,
   return { lista, chaves };
 }
 
-async function verificar() {
+async function verificar(req: Request) {
   const db = admin();
+  /* só o agendamento do próprio Supabase (pg_cron) chama: ele manda o segredo guardado em vx_sistema */
+  const seg = await db.from("vx_sistema").select("v").eq("k", "cron").maybeSingle();
+  const esperado = typeof seg.data?.v === "string" ? seg.data.v : "";
+  const veio = req.headers.get("x-vx-cron") || "";
+  if (!esperado || esperado.length < 20 || veio.length !== esperado.length || !igual(veio, esperado)) throw new ErroPublico("não autorizado", 401);
   // trava simples: no máximo uma checagem a cada 5 minutos, mesmo se alguém chamar a função de fora
   const tr = await db.from("vx_sistema").select("v").eq("k", "ultima_verificacao").maybeSingle();
   if (tr.data?.v && Date.now() - Date.parse(tr.data.v as string) < 5 * 60e3) return { pulou: true };
@@ -323,6 +338,8 @@ async function verificar() {
   return { usuarios: ids.length, enviados: total, cotacoes: Object.keys(cot).length };
 }
 
+function igual(a: string, b: string): boolean { let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
+
 /* ---------------- servidor ---------------- */
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -337,12 +354,18 @@ Deno.serve(async (req) => {
       return json({ ok: true, servico: "Veltrix mercado" });
     }
     const body = await req.json().catch(() => ({}));
-    if (body.acao === "verificar") return json(await verificar());
+    if (body.acao === "verificar") return json(await verificar(req));
     const userId = await usuario(req);
     const db = admin();
     if (body.acao === "inscrever") {
       const sub = body.sub;
-      if (!sub?.endpoint || !/^https:\/\//.test(sub.endpoint) || !sub.keys?.p256dh || !sub.keys?.auth) return json({ erro: "inscrição inválida" }, 400);
+      if (!sub || typeof sub.endpoint !== "string" || !endpointValido(sub.endpoint) || !B64U.test(String(sub.keys?.p256dh || "")) || !B64U.test(String(sub.keys?.auth || ""))) throw new ErroPublico("inscrição inválida");
+      const qt = await db.from("vx_push").select("endpoint", { count: "exact", head: true }).eq("user_id", userId);
+      if ((qt.count || 0) >= 10) {
+        /* muitos aparelhos: apaga o mais antigo */
+        const velho = await db.from("vx_push").select("endpoint").eq("user_id", userId).order("criado", { ascending: true }).limit(1);
+        if (velho.data?.[0]) await db.from("vx_push").delete().eq("endpoint", velho.data[0].endpoint);
+      }
       const r = await db.from("vx_push").upsert({ endpoint: sub.endpoint, user_id: userId, sub: { endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } }, aparelho: String(body.aparelho || "").slice(0, 80) });
       if (r.error) throw r.error;
       return json({ ok: true });
@@ -352,12 +375,15 @@ Deno.serve(async (req) => {
       return json({ ok: true });
     }
     if (body.acao === "teste") {
+      if (Date.now() - (ultimoTeste.get(userId) || 0) < 30e3) throw new ErroPublico("espere alguns segundos para mandar outro teste", 429);
+      ultimoTeste.set(userId, Date.now());
       const n = await enviar(db, userId, { titulo: "📈 Veltrix: notificações ligadas", texto: "É assim que vão chegar os avisos de alta e baixa dos seus ativos.", tag: "vx-teste" });
       return json({ ok: n > 0, enviados: n });
     }
     return json({ erro: "ação desconhecida" }, 400);
   } catch (e) {
     console.error(e);
-    return json({ erro: (e as Error)?.message || String(e) }, 502);
+    if (e instanceof ErroPublico) return json({ erro: e.message }, e.status);
+    return json({ erro: "erro interno, tente de novo em instantes" }, 502);
   }
 });
