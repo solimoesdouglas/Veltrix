@@ -2,6 +2,8 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' https: data: blob:; connect-src 'self' https://orwwyjxktiaahemcltvo.supabase.co wss://orwwyjxktiaahemcltvo.supabase.co https://api.bcb.gov.br; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#06080B">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
@@ -80,7 +82,8 @@ th{color:var(--muted);font-weight:600;font-size:13px;border-top:0}
 .big{font:800 28px/1.1 'Plus Jakarta Sans',sans-serif;letter-spacing:-.01em}
 @media (min-width:900px){#v-lancamentos,#v-contas,#v-orcamento,#v-metas,#v-mais{max-width:820px}}
 </style>
-<script>try{document.documentElement.dataset.vx=localStorage.getItem("vx_tema")==="light"?"light":"dark"}catch(e){document.documentElement.dataset.vx="dark"}</script>
+<script>if(window.top!==window.self){try{window.top.location=window.self.location.href}catch(e){document.documentElement.style.display="none"}}
+try{document.documentElement.dataset.vx=localStorage.getItem("vx_tema")==="light"?"light":"dark"}catch(e){document.documentElement.dataset.vx="dark"}</script>
 </head>
 <body>
 <div class="wrap">
@@ -596,10 +599,10 @@ dialog::backdrop{background:rgba(10,20,25,.5)}
 
 <div class="toast" id="toast" role="status" hidden><span id="toastT"></span><button id="toastU" hidden>Desfazer</button></div>
 
-<script src="config.js?v=20261213h"></script>
+<script src="config.js?v=20261215a"></script>
 <script src="vendor/supabase-2.119.2.js"></script>
-<script src="site.js?v=20261213h"></script>
-<script src="app.js?v=20261213h"></script>
+<script src="site.js?v=20261215a"></script>
+<script src="app.js?v=20261215a"></script>
 <script>
 function VeltrixApp(){
 const $=id=>document.getElementById(id);
@@ -640,10 +643,21 @@ function loadAll(){
   sal=Object.assign(SALDEF(),x.sal||{});
   inv=Object.assign({ativos:[],hist:{}},x.inv||{});
   if(!Array.isArray(tx))tx=[];if(!Array.isArray(bills))bills=[];
+  limpa();
+}
+/* segurança: dados vindos de backup/servidor não podem injetar HTML/CSS */
+function limpa(){
+  const cor=/^#[0-9a-fA-F]{3,8}$/,num=(o,k)=>{if(o&&k in o&&typeof o[k]!=="number"){const v=Number(o[k]);o[k]=isFinite(v)?v:0}};
+  if(!Array.isArray(cards))cards=[];
+  cards=cards.filter(c=>c&&typeof c==="object");cards.forEach(c=>{if(c.cor!=null&&!cor.test(String(c.cor)))delete c.cor});
+  tx=tx.filter(t=>t&&typeof t==="object");bills=bills.filter(b=>b&&typeof b==="object");
+  [...tx,...bills].forEach(o=>{num(o,"n");num(o,"total");num(o,"val")});
+  if(!Array.isArray(ctx))ctx=[];if(!Array.isArray(metas))metas=[];
+  if(!inv||!Array.isArray(inv.ativos))inv={ativos:[],hist:{}};
 }
 function save(){put("caixa"+sfx(),tx);put("caixa_contas"+sfx(),bills);put("caixa_extra"+sfx(),{cards,ctx,orc,metas,fat,cats,sal,inv});put("caixa_perfis",P)}
 const snap=()=>JSON.stringify({tx,bills,cards,ctx,orc,metas,fat,cats,sal,inv});
-function restore(s){const o=JSON.parse(s);tx=o.tx||[];bills=o.bills||[];cards=o.cards||[];ctx=o.ctx||[];orc=o.orc||{};metas=o.metas||[];fat=o.fat||{};cats=o.cats&&o.cats.out?o.cats:{out:[...DEF.out],in:[...DEF.in]};sal=Object.assign(SALDEF(),o.sal||{});inv=Object.assign({ativos:[],hist:{}},o.inv||{})}
+function restore(s){const o=JSON.parse(s);tx=o.tx||[];bills=o.bills||[];cards=o.cards||[];ctx=o.ctx||[];orc=o.orc||{};metas=o.metas||[];fat=o.fat||{};cats=o.cats&&o.cats.out?o.cats:{out:[...DEF.out],in:[...DEF.in]};sal=Object.assign(SALDEF(),o.sal||{});inv=Object.assign({ativos:[],hist:{}},o.inv||{});if(!Array.isArray(tx))tx=[];if(!Array.isArray(bills))bills=[];limpa()}
 loadAll();
 
 /* ---------- aviso com desfazer ---------- */
@@ -745,7 +759,7 @@ function route(){
   if(v==="mercado"&&window.VX_MERCADO)VX_MERCADO.abrir(mkAtivos(),mkPrecos);
 }
 /* ações, FIIs e cripto da carteira para a tela Mercado */
-function mkAtivos(){return inv.ativos.filter(a=>["ac","fii","cr"].includes(a.cl)&&iPos(a).ativo).map(a=>({s:String(a.nome).toUpperCase().trim(),cl:a.cl}))}
+function mkAtivos(){return inv.ativos.filter(a=>["ac","fii","cr"].includes(a.cl)&&iPos(a).ativo).map(a=>({s:String(a.nome).toUpperCase().trim(),cl:a.cl,q:iPos(a).q||0}))}
 function mkPrecos(m){let n=0;inv.ativos.forEach(a=>{const s=String(a.nome).toUpperCase().trim();if(["ac","fii","cr"].includes(a.cl)&&m[s]>0){a.atual=Math.round(m[s]*1e6)/1e6;a.atualEm=hoje;n++}});if(n){snapInv();save();render()}return n}
 window.addEventListener("hashchange",route);
 
@@ -1125,7 +1139,7 @@ async function saveFile(name,data){
   if(DL){try{await DL.save({filename:name,data});toast("Arquivo salvo");return}catch(e){if(e&&e.code==="declined")return}}
   try{await navigator.clipboard.writeText(data);toast("Download indisponível aqui: conteúdo copiado")}catch(e){toast("Não foi possível baixar nem copiar neste aparelho")}
 }
-const csvC=v=>{const s=String(v??"");return /[";\n]/.test(s)?`"${s.replace(/"/g,'""')}"`:s};
+const csvC=v=>{let s=String(v??"");if(/^[=+@\t\r]/.test(s)||/^-[^0-9]/.test(s))s="'"+s;return /[";\n]/.test(s)?`"${s.replace(/"/g,'""')}"`:s};
 const num=v=>v.toFixed(2).replace(".",",");
 $("expCsv").onclick=()=>{const m=mes(),d=M(m);
   const rows=[["Data","Tipo","Descrição","Categoria","Valor","Origem"],...d.L.map(t=>[t.data,t.tipo==="in"?"Receita":t.tipo==="meta"?"Meta":"Despesa",t.desc,t.cat,num(t.tipo==="in"?t.val:-t.val),t.bill?"Conta":"Conta corrente"]),...d.CI.map(i=>{const c=cards.find(c=>c.id===i.card);return [i.data,"Cartão",i.desc+(i.total>1?` (${i.n}/${i.total})`:""),i.cat,num(-i.val),"Cartão "+(c?c.nome:"")]})];

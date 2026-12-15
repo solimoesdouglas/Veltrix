@@ -1,5 +1,5 @@
 /* Veltrix — service worker: abre sem internet (última versão salva) e mostra as notificações de alta e baixa. */
-const VERSAO = "vx-2026-12-13h";
+const VERSAO = "vx-2026-12-15a";
 const BASE = ["./", "index.html", "site.js", "app.js", "config.js", "vendor/supabase-2.119.2.js", "logo.png", "logo-light.png", "manifest.webmanifest", "icons/icon-192.png", "icons/badge-96.png"];
 
 self.addEventListener("install", (e) => {
@@ -45,7 +45,8 @@ self.addEventListener("push", (e) => {
 });
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
-  const alvo = new URL((e.notification.data && e.notification.data.url) || "./#mercado", self.registration.scope).href;
+  let alvo = new URL("./#mercado", self.registration.scope).href;
+  try { const u = new URL((e.notification.data && e.notification.data.url) || "./#mercado", self.registration.scope).href; if (u.startsWith(self.registration.scope)) alvo = u; } catch (_) {}
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((ws) => {
     for (const w of ws) { if (w.url.startsWith(self.registration.scope)) { w.focus(); return w.navigate ? w.navigate(alvo) : null; } }
     return self.clients.openWindow(alvo);
