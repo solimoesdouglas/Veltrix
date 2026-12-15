@@ -7,6 +7,7 @@
   var $ = function(id){return document.getElementById(id)};
   var esc = function(s){return String(s == null ? "" : s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})};
   var num = function(v,d){return Number(v).toLocaleString("pt-BR",{minimumFractionDigits:d,maximumFractionDigits:d})};
+  var brl = function(v){return "R$ " + num(v || 0, 2)};
   var isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   var standalone = function(){return (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true};
   var pushOk = function(){return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window};
@@ -78,6 +79,12 @@
   .mk-tit{font-size:16px;line-height:1.35;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .mk-dt{font-size:13.5px;color:var(--muted);margin-top:3px}
   .mk-note{font-size:13px;color:var(--muted);margin:10px 2px 0}
+  .mk-tag.pv{color:var(--brand);background:color-mix(in srgb,var(--brand) 14%,transparent);border-color:transparent}
+  .mk-pvres{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}
+  .mk-pvres b{display:block;font-size:17px;line-height:1.35}
+  .mk-pvres small{display:block;color:var(--muted);font-size:14px;margin-top:4px}
+  .mk-pvh{font-size:15px;margin:18px 2px 8px;color:var(--muted);font-weight:700}
+  .mk-news .mk-ic{flex:none;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font-size:20px;background:var(--soft)}
   .mk-sk{height:86px;border-radius:10px;background:linear-gradient(90deg,var(--soft),var(--line),var(--soft));background-size:200% 100%;animation:mksk 1.2s infinite linear;margin:14px 0}
   @keyframes mksk{to{background-position:-200% 0}}
   .mk-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
@@ -215,9 +222,9 @@
     var sec = $("v-mercado"); if(!sec) return null;
     if(!$("mkRoot")){
       sec.innerHTML = '<div id="mkRoot"><div class="mk-strip" id="mkStrip"></div>'+
-        '<div class="seg" id="mkAba" role="group" aria-label="Mercado"><button type="button" data-a="noticias" aria-pressed="true">Notícias</button><button type="button" data-a="alertas" aria-pressed="false">Cotações e alertas</button></div>'+
+        '<div class="seg" id="mkAba" role="group" aria-label="Mercado"><button type="button" data-a="noticias" aria-pressed="true">Notícias</button><button type="button" data-a="proventos" aria-pressed="false">Proventos</button><button type="button" data-a="alertas" aria-pressed="false">Cotações e alertas</button></div>'+
         '<div id="mkNot"><div class="mk-chips" id="mkChips" role="group" aria-label="Categorias de notícias"></div><ul class="mk-news" id="mkNews" aria-live="polite"></ul><p class="mk-note">Notícias do InfoMoney e do Google Notícias. Toque para ler a matéria completa no site da fonte.</p></div>'+
-        '<div id="mkAl" hidden></div></div>';
+        '<div id="mkPv" hidden></div><div id="mkAl" hidden></div></div>';
       $("mkChips").innerHTML = CATS.map(function(c){return '<button type="button" data-c="'+c[0]+'" aria-pressed="'+(c[0]===cat)+'">'+c[1]+'</button>'}).join("");
       $("mkChips").onclick = function(e){var b = e.target.closest("[data-c]"); if(!b) return; cat = b.dataset.c; $("mkChips").querySelectorAll("button").forEach(function(x){x.setAttribute("aria-pressed", x===b)}); carregarNoticias()};
       $("mkAba").onclick = function(e){var b = e.target.closest("[data-a]"); if(!b) return; aba = b.dataset.a; mostrarAba()};
@@ -226,8 +233,8 @@
   }
   function mostrarAba(){
     $("mkAba").querySelectorAll("button").forEach(function(x){x.setAttribute("aria-pressed", x.dataset.a===aba)});
-    $("mkNot").hidden = aba !== "noticias"; $("mkAl").hidden = aba !== "alertas";
-    if(aba === "noticias") carregarNoticias(); else renderAlertas();
+    $("mkNot").hidden = aba !== "noticias"; $("mkAl").hidden = aba !== "alertas"; $("mkPv").hidden = aba !== "proventos";
+    if(aba === "noticias") carregarNoticias(); else if(aba === "proventos") carregarProventos(); else renderAlertas();
   }
 
   function renderStrip(){
@@ -296,6 +303,7 @@
     }
     regras.mercado = Object.assign({}, PADRAO, regras.mercado || {});
     if(regras.contas === undefined) regras.contas = true;
+    if(regras.proventos === undefined) regras.proventos = true;
     regras.ativos = regras.ativos || [];
     mesclar();
   }
@@ -392,7 +400,8 @@
     h += '<section class="panel"><h2>Últimos alertas</h2>';
     if(!historico.length) h += '<p class="mut" style="font-size:14px;margin:0">Nenhum alerta ainda. Quando algo subir ou cair além do limite, aparece aqui e no celular.</p>';
     else h += '<ul class="mk-news" style="border:0;padding:0">' + historico.slice(0,20).map(function(a){
-      return '<li><a href="'+(a.s==="CONTA"?"#contas":"#mercado")+'" style="cursor:'+(a.s==="CONTA"?"pointer":"default")+'"><div class="mk-tx"><span class="mk-tag '+esc(a.dir||"")+'">'+(a.s==="CONTA"?"Conta":a.dir==="alta"?"Alta":a.dir==="baixa"?"Baixa":"Alerta")+(a.s&&a.s!=="CONTA"?" · "+esc(a.s):"")+'</span><div class="mk-tit">'+esc(a.titulo)+'</div><div class="mk-dt">'+esc(a.texto)+' · '+esc(dataCurta(a.data))+'</div></div></a></li>'}).join("") + '</ul>';
+      var esp = a.s==="CONTA"||a.s==="PROV";
+      return '<li><a href="'+(a.s==="CONTA"?"#contas":"#mercado")+'" style="cursor:'+(a.s==="CONTA"?"pointer":"default")+'"><div class="mk-tx"><span class="mk-tag '+(a.s==="PROV"?"pv":esc(a.dir||""))+'">'+(a.s==="CONTA"?"Conta":a.s==="PROV"?"Proventos":a.dir==="alta"?"Alta":a.dir==="baixa"?"Baixa":"Alerta")+(a.s&&!esp?" · "+esc(a.s):"")+'</span><div class="mk-tit">'+esc(a.titulo)+'</div><div class="mk-dt">'+esc(a.texto)+' · '+esc(dataCurta(a.data))+'</div></div></a></li>'}).join("") + '</ul>';
     h += '</section>';
     box.innerHTML = h;
 
@@ -441,6 +450,79 @@
     d.showModal();
   }
 
+
+  /* ---------- proventos (dividendos, JCP e rendimentos) da carteira ---------- */
+  var pvCache = null, pvCarregando = false;
+  function hojeISO(){var d = new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+  function dmy(iso){return iso ? iso.slice(8,10)+"/"+iso.slice(5,7) : ""}
+  function porUn(v){return "R$ " + Number(v).toLocaleString("pt-BR", {minimumFractionDigits:2, maximumFractionDigits:6})}
+  function ativosPv(){return ativosCarteira.filter(function(a){return (a.cl==="ac"||a.cl==="fii") && /^[A-Z]{4}\d{1,2}[A-Z]?$/.test(a.s)})}
+  async function carregarProventos(forcar){
+    var box = $("mkPv"); if(!box) return;
+    var lista = ativosPv();
+    var chave = lista.map(function(a){return a.s+(a.cl==="fii"?":fii":"")}).join(",");
+    if(!pvCache){try{pvCache = JSON.parse(localStorage.getItem("vx_prov_cache") || "null")}catch(e){}}
+    if(pvCache && pvCache.chave === chave) renderProventos();
+    else box.innerHTML = '<div class="mk-sk" style="height:90px;margin-bottom:10px"></div><div class="mk-sk" style="height:220px"></div>';
+    if(!lista.length){pvCache = {chave: chave, t: Date.now(), d: {}}; renderProventos(); return}
+    if(pvCarregando || (!forcar && pvCache && pvCache.chave === chave && Date.now() - pvCache.t < 30*60e3)) return;
+    pvCarregando = true;
+    try{
+      var j = await get("proventos=" + encodeURIComponent(chave));
+      pvCache = {chave: chave, t: Date.now(), d: j.proventos || {}};
+      try{localStorage.setItem("vx_prov_cache", JSON.stringify(pvCache))}catch(e){}
+    }catch(e){
+      console.warn("Veltrix: proventos", e);
+      if(!pvCache || pvCache.chave !== chave) pvCache = {chave: chave, t: 0, d: {}, erro: e.message};
+    }finally{pvCarregando = false}
+    if(aba === "proventos") renderProventos();
+  }
+  function renderProventos(){
+    var box = $("mkPv"); if(!box || !pvCache) return;
+    var hoje = hojeISO(), qtd = {}, cls = {};
+    ativosPv().forEach(function(a){qtd[a.s] = Number(a.q) || 0; cls[a.s] = a.cl});
+    var todos = [];
+    Object.keys(pvCache.d || {}).forEach(function(s){(pvCache.d[s] || []).forEach(function(p){
+      if(!p || typeof p.v !== "number" || !/^\d{4}-\d{2}-\d{2}$/.test(String(p.ed))) return;
+      todos.push({s: s, tipo: String(p.tipo || "Provento"), ed: p.ed, pd: /^\d{4}-\d{2}-\d{2}$/.test(String(p.pd)) ? p.pd : "", v: p.v, q: qtd[s] || 0, un: cls[s] === "fii" ? "cota" : "ação"});
+    })});
+    var futuros = todos.filter(function(p){return (p.pd || p.ed) >= hoje}).sort(function(a, b){return (a.pd || "9999").localeCompare(b.pd || "9999") || a.ed.localeCompare(b.ed)});
+    var pagos = todos.filter(function(p){return p.pd && p.pd < hoje}).sort(function(a, b){return b.pd.localeCompare(a.pd)}).slice(0, 12);
+    var h = '';
+    var ativos = ativosPv();
+    if(!ativos.length){
+      h = '<div class="mk-pvres"><b>Nenhuma ação ou FII na carteira</b><small>Cadastre suas ações e fundos imobiliários em Carteira para ver aqui as datas com, os pagamentos e quanto você deve receber.</small></div>';
+    }else{
+      var fim = new Date(); fim.setDate(fim.getDate() + 30);
+      var fimISO = fim.getFullYear()+"-"+String(fim.getMonth()+1).padStart(2,"0")+"-"+String(fim.getDate()).padStart(2,"0");
+      var mes = futuros.filter(function(p){return p.pd && p.pd <= fimISO});
+      var total = mes.reduce(function(t, p){return t + p.v * p.q}, 0);
+      var comHoje = futuros.filter(function(p){return p.ed === hoje});
+      var pagaHoje = futuros.filter(function(p){return p.pd === hoje});
+      var nAtivos = {}; mes.forEach(function(p){nAtivos[p.s] = 1});
+      var n = Object.keys(nAtivos).length;
+      h += '<div class="mk-pvres"><b>'+(pagaHoje.length ? "💰 "+esc(nomesPv(pagaHoje))+" "+(pagaHoje.length>1?"pagam":"paga")+" hoje" : n ? "💰 "+n+" "+(n>1?"ativos da carteira estão":"ativo da carteira está")+" com pagamento programado nos próximos 30 dias" : "Nenhum pagamento programado nos próximos 30 dias")+'</b>'+
+        '<small>'+(total > 0 ? "Você deve receber cerca de "+brl(total)+" (valor bruto, com a quantidade de hoje)."+(comHoje.length?" ":"") : "")+(comHoje.length ? "Hoje é a data com de "+esc(nomesPv(comHoje))+"." : "")+(!total && !comHoje.length ? "Assim que uma empresa ou fundo da sua carteira anunciar, aparece aqui e chega no celular." : "")+'</small></div>';
+      h += '<div class="mk-pvh">Próximos</div>';
+      h += futuros.length ? '<ul class="mk-news">'+futuros.map(itemPv).join("")+'</ul>' : '<p class="mut" style="font-size:14px;margin:0 2px">Nenhum provento anunciado para os seus ativos ainda.</p>';
+      if(pagos.length) h += '<div class="mk-pvh">Pagos recentemente</div><ul class="mk-news">'+pagos.map(itemPv).join("")+'</ul>';
+      if(pvCache.erro && !Object.keys(pvCache.d || {}).length) h += '<p class="mk-note">Não deu para buscar os proventos agora ('+esc(pvCache.erro)+'). <button class="mk-bell" type="button" id="mkPvRetry">Tentar de novo</button></p>';
+    }
+    h += '<section class="panel" style="margin-top:14px"><h2>Avisos de proventos</h2><label style="display:flex;gap:12px;align-items:center;color:var(--ink);font-size:15px;cursor:pointer"><input type="checkbox" id="mkProv" style="width:22px;height:22px;accent-color:var(--brand);flex:none"'+(regras && regras.proventos===false?'':' checked')+'> Avisar no celular quando um ativo da carteira anunciar, tiver data com ou pagar proventos</label><p class="mut" style="font-size:13.5px;margin:6px 0 0">Um resumo por dia, a partir das 9h. As notificações precisam estar ligadas em Cotações e alertas.</p></section>';
+    h += '<p class="mk-note">Dados do Status Invest. Valores por ação ou cota antes do imposto (JCP tem 15% de IR retido). Confirme sempre com a sua corretora.</p>';
+    box.innerHTML = h;
+    var cb = $("mkProv"); if(cb) cb.onchange = function(){if(!regras) return; regras.proventos = this.checked ? true : false; salvarRegras()};
+    var rt = $("mkPvRetry"); if(rt) rt.onclick = function(){carregarProventos(true)};
+  }
+  function nomesPv(l){var u = []; l.forEach(function(p){if(u.indexOf(p.s) < 0) u.push(p.s)}); return u.length <= 3 ? u.join(", ").replace(/, ([^,]+)$/, " e $1") : u.slice(0,2).join(", ")+" e mais "+(u.length-2)}
+  function itemPv(p){
+    var hoje = hojeISO(), est = p.q > 0 ? (p.pd && p.pd < hoje ? " · cerca de " : " · você recebe ~")+brl(p.v * p.q) : "";
+    var quando = p.pd === hoje ? "Paga hoje" : p.ed === hoje ? "Data com hoje" : "";
+    return '<li><a href="#mercado" style="cursor:default"><span class="mk-ic" aria-hidden="true">'+(p.pd && p.pd < hoje ? "✅" : p.pd === hoje ? "💰" : "📅")+'</span><div class="mk-tx"><span class="mk-tag pv">'+esc(p.tipo)+' · '+esc(p.s)+'</span>'+
+      '<div class="mk-tit">'+(quando ? esc(quando)+": " : "")+esc(porUn(p.v))+' por '+p.un+esc(est)+'</div>'+
+      '<div class="mk-dt">Data com '+esc(dmy(p.ed))+(p.pd ? ' · pagamento '+esc(dmy(p.pd)) : ' · pagamento a definir')+'</div></div></a></li>';
+  }
+
   /* ---------- API usada pelo index.html ---------- */
   window.VX_MERCADO = {
     abrir: async function(ativos, aplicar){
@@ -451,8 +533,10 @@
       await Promise.all([carregarRegras(), lerEstadoPush()]);
       carregarCotacoes();
       if(aba === "alertas") renderAlertas();
+      if(aba === "proventos") renderProventos();
     }
   };
   window.VX_APP_START = function(){montarBarra(); convite()};
-  if(new URLSearchParams(location.search).get("aba") === "alertas") aba = "alertas";
+  var abaUrl = new URLSearchParams(location.search).get("aba");
+  if(abaUrl === "alertas" || abaUrl === "proventos") aba = abaUrl;
 })();

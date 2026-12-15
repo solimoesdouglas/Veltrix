@@ -72,3 +72,7 @@ Reforços aplicados (dezembro/2026):
 - **App**: política de conteúdo (CSP) que só deixa o app falar com o próprio site, o Supabase do projeto e o Banco Central; bloqueio de abertura dentro de outro site (iframe); cores e números de backups importados são validados; exportação CSV protegida contra fórmulas; links de notícias só `http(s)`; resumo da senha offline com 600 mil rodadas (atualiza sozinho no próximo login com internet); senha nova com no mínimo 8 caracteres.
 
 Recomendado no painel do Supabase (Authentication): manter **Confirm email** ligado, **Minimum password length = 8** e, se aparecerem cadastros falsos, ligar o **CAPTCHA**.
+
+## Proventos da carteira (dividendos, JCP e rendimentos)
+
+Na tela **Mercado > Proventos** aparecem as datas com, os pagamentos e quanto você deve receber das ações e FIIs cadastrados em Carteira (dados do Status Invest, guardados por 12 horas). Uma vez por dia, a partir das 9h, chega um resumo no celular quando um ativo da carteira anuncia proventos, tem data com ou paga. Dá para desligar na própria tela. Basta atualizar o código da função `Mercado`; não precisa rodar SQL novo.
