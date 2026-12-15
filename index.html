@@ -599,10 +599,10 @@ dialog::backdrop{background:rgba(10,20,25,.5)}
 
 <div class="toast" id="toast" role="status" hidden><span id="toastT"></span><button id="toastU" hidden>Desfazer</button></div>
 
-<script src="config.js?v=20261215a"></script>
+<script src="config.js?v=20261215b"></script>
 <script src="vendor/supabase-2.119.2.js"></script>
-<script src="site.js?v=20261215a"></script>
-<script src="app.js?v=20261215a"></script>
+<script src="site.js?v=20261215b"></script>
+<script src="app.js?v=20261215b"></script>
 <script>
 function VeltrixApp(){
 const $=id=>document.getElementById(id);
@@ -1511,6 +1511,34 @@ function render(){
   if(!$("bCat").options.length||![...$("bCat").options].every(o=>cats[bTipo].includes(o.value)))fillCats($("bCat"),bTipo,bTipo==="in"?"Extra":"Contas");
   renderInicio();renderSal();renderInv();renderLista();renderContas();renderCartoes();renderOrc();renderMetas();renderRel();renderImpDest();renderCats();
 }
+/* ---------- lançamentos que chegaram pelo Telegram ---------- */
+window.VX_RECEBER=function(itens){
+  const ja=new Set([...tx.map(t=>t.tg),...ctx.map(c=>c.tg),...inv.ativos.flatMap(a=>(a.ops||[]).map(o=>o.tg))].filter(Boolean));
+  let n=0;const d0=/^\d{4}-\d{2}-\d{2}$/;
+  (itens||[]).forEach(e=>{
+    if(!e||typeof e!=="object"||!e.id||ja.has(String(e.id)))return;
+    const tg=String(e.id).slice(0,40),data=d0.test(String(e.data))?e.data:hoje;
+    if(e.t==="inv"){
+      const s=String(e.s||"").toUpperCase().slice(0,12),q=Number(e.q),pr=Number(e.p),cl=e.cl==="fii"?"fii":"ac";
+      if(!/^[A-Z0-9]{4,12}$/.test(s)||!(q>0)||!(pr>=0))return;
+      let a=inv.ativos.find(x=>(x.cl==="ac"||x.cl==="fii")&&String(x.nome).toUpperCase()===s);
+      if(!a){if(e.op==="v")return;a={id:uid(),cl,nome:s,ops:[],atual:null,idx:"",venc:"",corr:""};inv.ativos.push(a)}
+      const qq=e.op==="v"?Math.min(q,iPos(a).q):q;if(!(qq>0))return;
+      a.ops.push({id:uid(),t:e.op==="v"?"v":"c",d:data,q:qq,p:pr,tg});n++;return;
+    }
+    const tipo=e.t==="in"?"in":"out",val=Math.round(Number(e.val)*100)/100;if(!(val>0))return;
+    const desc=String(e.desc||"").slice(0,60)||(tipo==="in"?"Receita":"Gasto");
+    const cat=cats[tipo].includes(e.cat)?e.cat:(cats[tipo].includes("Outros")?"Outros":cats[tipo][0]);
+    const c=tipo==="out"&&e.card!=null?cards.find(x=>String(x.id)===String(e.card)):null;
+    if(c){
+      const nP=Math.max(1,Math.min(48,parseInt(e.parc,10)||1)),f=fatDe(c,data),serie=uid(),pc=Math.floor(val/nP*100)/100;
+      for(let i=0;i<nP;i++)ctx.push({id:serie+i,serie,card:c.id,desc,cat,data,n:i+1,total:nP,val:i===nP-1?Math.round((val-pc*(nP-1))*100)/100:pc,fat:ymAdd(f,i),tg:i?undefined:tg});
+    }else tx.push({id:uid(),tipo,desc,val,data,cat,tg});
+    n++;
+  });
+  if(n){save();render();toast(n===1?"1 lançamento chegou pelo Telegram":`${n} lançamentos chegaram pelo Telegram`)}
+  return n;
+};
 fillCats($("bCat"),"out","Contas");updInfo();autoSal();autoRendAll();snapInv();render();route();
 if(window.VX_APP_START)window.VX_APP_START();
 }

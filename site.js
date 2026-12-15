@@ -362,6 +362,28 @@
     startFn();
     addSair();
     addSairTopo();
+    puxarTelegram();
+    document.addEventListener("visibilitychange", function(){if(document.visibilityState === "visible") puxarTelegram()});
+    setInterval(function(){if(document.visibilityState === "visible") puxarTelegram()}, 60e3);
+  }
+
+  /* ---------- lançamentos que chegaram pelo Telegram (linhas "vx_in:..." na nuvem) ---------- */
+  var puxando = false;
+  async function puxarTelegram(){
+    if(puxando || offline || !navigator.onLine || !user || !window.VX_RECEBER) return;
+    puxando = true;
+    try{
+      var r = await sb.from("vx_kv").select("k,v").eq("user_id", user.id).like("k", "vx_in:%").order("k", {ascending: true}).limit(100);
+      if(r.error || !r.data || !r.data.length) return;
+      window.VX_RECEBER(r.data.map(function(x){return x.v}));
+      /* espera os dados irem para a nuvem antes de apagar a caixa de entrada */
+      await flush();
+      if(pend.size) return;
+      var ks = r.data.map(function(x){return x.k});
+      await sb.from("vx_kv").delete().eq("user_id", user.id).in("k", ks);
+      ks.forEach(function(k){cache.delete(k); cacheLocal(k, undefined)});
+    }catch(e){console.warn("Veltrix: Telegram", e)}
+    finally{puxando = false}
   }
 
   window.VX_BOOT = async function(start){

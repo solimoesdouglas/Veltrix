@@ -10,6 +10,8 @@
 //   POST {acao:"desinscrever", endpoint}
 //   POST {acao:"teste"}                manda uma notificação de teste para o usuário logado
 //   POST {acao:"verificar"}            chamado pelo agendamento (pg_cron) a cada 15 minutos
+//   POST {acao:"telegram_status"|"telegram_codigo"|"telegram_desligar"}  ligar o Telegram à conta
+//   POST ?tg=1                         mensagens do bot do Telegram (webhook com segredo)
 import { createClient } from "npm:@supabase/supabase-js@2";
 import * as webpush from "jsr:@negrel/webpush@0.5.0";
 
@@ -511,6 +513,309 @@ async function verificar(req: Request) {
 
 function igual(a: string, b: string): boolean { let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
 
+/* ---------------- Telegram: lançar gastos, receitas e compras de ações por mensagem ---------------- */
+/* Token do bot em Edge Functions > Secrets: TELEGRAM_BOT_TOKEN. O webhook é configurado sozinho quando alguém
+   toca em "Conectar Telegram" no app. Cada lançamento vira uma linha "vx_in:..." em vx_kv, que o app junta
+   aos dados quando abre (assim nada que está aberto no celular é sobrescrito). */
+export type Entrada =
+  | { t: "out" | "in"; desc: string; val: number; cat: string; data: string; card?: number | string; cardNome?: string; parc?: number; id: string }
+  | { t: "inv"; op: "c" | "v"; s: string; cl: "ac" | "fii"; q: number; p: number; data: string; id: string };
+export type Contexto = {
+  hoje: string;
+  cards: { id: number | string; nome: string; banco?: string }[];
+  cats: { out: string[]; in: string[] };
+  hist: { desc: string; cat: string; tipo: string }[];
+  carteira: Record<string, string>;
+};
+const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+/* "1.234,56" "85" "85,9" "1500.50" "2 mil" "2,5k" → número */
+export function valorBR(txt: string): number {
+  let t = txt.trim().toLowerCase().replace(/^r\$\s*/, "");
+  let mult = 1;
+  const m = t.match(/^([\d.,]+)\s*(mil|k)$/); if (m) { t = m[1]; mult = 1000; }
+  if (!/^[\d.,]+$/.test(t)) return NaN;
+  if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
+  else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "");
+  const v = parseFloat(t) * mult;
+  return Number.isFinite(v) ? Math.round(v * 100) / 100 : NaN;
+}
+const PALAVRAS_CAT: [string, string[]][] = [
+  ["Alimentação", ["mercado", "supermercado", "ifood", "i food", "restaurante", "lanche", "lanchonete", "padaria", "almoco", "jantar", "cafe", "pizza", "hamburguer", "acougue", "feira", "hortifruti", "delivery", "comida", "rappi", "sorvete", "marmita", "atacadao", "assai", "carrefour"]],
+  ["Transporte", ["uber", "99", "gasolina", "combustivel", "posto", "estacionamento", "onibus", "metro", "pedagio", "taxi", "etanol", "alcool", "diesel", "mecanico", "oficina", "ipva", "passagem", "brt", "trem", "lava jato", "pneu"]],
+  ["Moradia", ["aluguel", "condominio", "iptu", "reforma", "movel", "moveis", "faxina", "diarista", "casa"]],
+  ["Contas", ["luz", "energia", "agua", "internet", "telefone", "celular", "gas", "boleto", "conta", "tarifa", "seguro", "plano"]],
+  ["Saúde", ["farmacia", "remedio", "medico", "consulta", "dentista", "academia", "exame", "hospital", "plano de saude", "drogaria", "psicologo", "terapia"]],
+  ["Lazer", ["cinema", "show", "viagem", "netflix", "spotify", "bar", "cerveja", "festa", "passeio", "jogo", "hotel", "ingresso", "streaming", "disney", "prime video", "hbo", "balada"]],
+  ["Educação", ["curso", "faculdade", "escola", "livro", "material escolar", "mensalidade escolar", "aula", "udemy", "alura"]],
+  ["Compras", ["roupa", "sapato", "tenis", "shopping", "amazon", "mercado livre", "presente", "eletronico", "shopee", "shein", "magalu", "loja", "perfume"]],
+];
+const PALAVRAS_IN: [string, string[]][] = [
+  ["Salário", ["salario", "holerite", "pagamento do mes", "vale", "adiantamento", "13o", "decimo terceiro", "ferias"]],
+  ["Extra", ["freela", "freelance", "bonus", "venda", "reembolso", "dividendo", "dividendos", "jcp", "rendimento", "pix", "comissao", "bico", "premio", "cashback"]],
+];
+function escolherCat(desc: string, tipo: "out" | "in", ctx: Contexto): string {
+  const lista = (tipo === "in" ? ctx.cats.in : ctx.cats.out) || [];
+  const d = semAcento(desc);
+  const antes = ctx.hist.find((h) => h.tipo === tipo && semAcento(h.desc) === d && lista.includes(h.cat));
+  if (antes) return antes.cat;
+  // categoria com o mesmo nome da descrição ("Saúde 50")
+  const igual = lista.find((c) => semAcento(c) === d || d.split(/\s+/).includes(semAcento(c)));
+  if (igual) return igual;
+  for (const [cat, ps] of tipo === "in" ? PALAVRAS_IN : PALAVRAS_CAT) {
+    if (!lista.includes(cat)) continue;
+    if (ps.some((p) => new RegExp(`(^|\\s)${p}(\\s|$)`).test(d))) return cat;
+  }
+  return lista.includes("Outros") ? "Outros" : (lista[0] || "Outros");
+}
+const VERBOS_IN = /\b(recebi|ganhei|entrou|entraram|caiu|cairam|receita|renda|rendeu|me pagaram|pagaram|recebimento)\b/;
+const VERBOS_OUT = /\b(gastei|paguei|comprei|gasto|despesa|torrei|saiu|debitou|transferi|mandei)\b/;
+export function entenderMensagem(texto: string, ctx: Contexto): { item?: Entrada; erro?: string } {
+  const orig = texto.replace(/\s+/g, " ").trim().slice(0, 300);
+  if (!orig) return { erro: "vazio" };
+  let t = semAcento(orig);
+  const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+  /* data */
+  let data = ctx.hoje;
+  const menosDias = (n: number) => new Date(Date.parse(ctx.hoje) - n * 864e5).toISOString().slice(0, 10);
+  const tiraData = (re: RegExp, f: (m: RegExpMatchArray) => string | null) => { const m = t.match(re); if (m) { const d = f(m); if (d) { data = d; t = t.replace(m[0], " "); } } };
+  tiraData(/\banteontem\b/, () => menosDias(2));
+  tiraData(/\bontem\b/, () => menosDias(1));
+  tiraData(/\bhoje\b/, () => ctx.hoje);
+  tiraData(/\b(?:dia|em|no dia)?\s*(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/, (m) => {
+    const ano = m[3] ? (m[3].length === 2 ? "20" + m[3] : m[3]) : ctx.hoje.slice(0, 4);
+    const d = `${ano}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+    if (isNaN(Date.parse(d))) return null;
+    // sem ano e no futuro: é do ano passado
+    return !m[3] && d > ctx.hoje ? `${Number(ano) - 1}${d.slice(4)}` : d;
+  });
+  tiraData(/\bdia (\d{1,2})\b/, (m) => {
+    const dd = Number(m[1]); if (dd < 1 || dd > 31) return null;
+    let d = `${ctx.hoje.slice(0, 8)}${String(dd).padStart(2, "0")}`;
+    if (d > ctx.hoje) { const x = new Date(Date.parse(ctx.hoje.slice(0, 8) + "01") - 864e5).toISOString().slice(0, 8); d = x + String(dd).padStart(2, "0"); }
+    return isNaN(Date.parse(d)) ? null : d;
+  });
+  /* compra/venda de ações e FIIs: "comprei 100 PETR4 a 38,50", "vendi 10 cotas de HGLG11 por 1600" */
+  const inv = t.match(/\b(comprei|compra|vendi|venda)\s+([\d.,]+)\s*(?:acoes|acao|cotas?|papeis|unidades)?\s*(?:de\s+|da\s+|do\s+)?([a-z]{4}\d{1,2}[a-z]?)\b\s*(?:(a|@|cada|por|no total|total|pagando|preco de|valor de|de)\s*)?(?:r\$\s*)?([\d.,]+(?:\s*(?:mil|k))?)?\s*(cada|no total|total)?/);
+  if (inv) {
+    const s = inv[3].toUpperCase(), q = valorBR(inv[2]);
+    const v = inv[5] ? valorBR(inv[5]) : NaN;
+    if (!(q > 0)) return { erro: "quantidade" };
+    if (!(v > 0)) return { erro: "preco" };
+    const total = /total/.test(inv[6] || "") || /total/.test(inv[4] || "") || (inv[4] === "por" && inv[6] !== "cada" && v / q >= 1 && q > 1 && v > 1000);
+    const p = Math.round((total ? v / q : v) * 1e6) / 1e6;
+    const cl = (ctx.carteira[s] === "ac" || ctx.carteira[s] === "fii") ? ctx.carteira[s] as "ac" | "fii" : (/11$/.test(s) && !/^(TAEE|SANB|KLBN|BPAC|ALUP|ENGI|SAPR|ITSA|TIET|IGTI|BRBI|PPLA|RNEW|SULA|CPLE|AESB|STBP|DASA|PSSA|MDNE|GGPS|BRCR)/.test(s) ? "fii" : "ac");
+    return { item: { t: "inv", op: /vend/.test(inv[1]) ? "v" : "c", s, cl, q, p, data, id } };
+  }
+  /* tipo */
+  const ehIn = VERBOS_IN.test(t) || /^\+/.test(t) || /\b(salario|freela|reembolso|dividendos?)\b/.test(t) && !VERBOS_OUT.test(t);
+  const tipo: "out" | "in" = ehIn ? "in" : "out";
+  /* cartão e parcelas */
+  let card: Contexto["cards"][number] | undefined, parc = 1, falouCartao = false;
+  const pm = t.match(/\b(?:em|parcelad[oa] em|parcelei em|dividido em)?\s*(\d{1,2})\s*(?:x|vezes|parcelas)\b/);
+  if (pm && Number(pm[1]) >= 1 && Number(pm[1]) <= 48) { parc = Number(pm[1]); t = t.replace(pm[0], " "); falouCartao = true; }
+  for (const c of ctx.cards) {
+    const nomes = [c.nome, c.banco].filter(Boolean).map((x) => semAcento(String(x)).trim()).filter((x) => x.length >= 2);
+    for (const n of nomes) {
+      const re = new RegExp(`\\b(?:(?:no|na|pelo|pela|com o|com a|com)\\s+)?(?:cartao\\s+(?:de credito\\s+)?(?:do\\s+|da\\s+)?)?${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`);
+      const m = t.match(re);
+      if (m) { card = c; t = t.replace(m[0], " "); break; }
+    }
+    if (card) break;
+  }
+  const mc = t.match(/\b(?:no|na|pelo)?\s*(cartao(?: de credito)?|credito)\b/);
+  if (mc) { falouCartao = true; t = t.replace(mc[0], " "); }
+  if (!card && falouCartao && tipo === "out") {
+    if (ctx.cards.length === 1) card = ctx.cards[0];
+    else if (ctx.cards.length > 1) return { erro: "qual_cartao" };
+  }
+  t = t.replace(/\b(no|na|pelo|pela)\s+(debito|pix|dinheiro|especie|boleto)\b/, " ");
+  /* valor: o primeiro número que não é parte de um nome */
+  const vm = t.match(/(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)(\s*(?:mil|k)\b)?(\s*reais)?/);
+  if (!vm) return { erro: "valor" };
+  const val = valorBR(vm[1] + (vm[2] || ""));
+  if (!(val > 0) || val > 1e9) return { erro: "valor" };
+  t = t.replace(vm[0], " ");
+  /* descrição: o que sobrou, sem verbos e palavras de ligação */
+  let desc = t.replace(VERBOS_IN, " ").replace(VERBOS_OUT, " ").replace(/^\+/, " ").replace(/r\$/g, " ")
+    .replace(/[^\p{L}\p{N}\s&'-]/gu, " ").replace(/\s+/g, " ").trim();
+  /* tira palavras de ligação só das pontas ("no mercado" → "mercado", mas "conta de luz" fica) */
+  const LIGA = /^(reais|real|de|do|da|dos|das|no|na|nos|nas|em|com|pro|pra|para|o|a|os|as|um|uma|uns|umas|foi|foram|meu|minha|valor|total|e)$/;
+  const ws = desc.split(" ").filter(Boolean);
+  while (ws.length && LIGA.test(ws[0])) ws.shift();
+  while (ws.length && LIGA.test(ws[ws.length - 1])) ws.pop();
+  desc = ws.join(" ");
+  // recupera as letras com acento do texto original quando a palavra aparece lá
+  if (desc) {
+    const palavrasOrig = orig.split(/\s+/);
+    desc = desc.split(" ").map((w) => palavrasOrig.find((o) => semAcento(o).replace(/[^\p{L}\p{N}]/gu, "") === w)?.replace(/[^\p{L}\p{N}&'-]/gu, "") || w).join(" ");
+  }
+  desc = desc.slice(0, 60);
+  const cat = escolherCat(desc || "", tipo, ctx);
+  if (!desc) desc = tipo === "in" ? (cat === "Outros" ? "Receita" : cat) : (cat === "Outros" ? "Gasto" : cat);
+  desc = desc.charAt(0).toUpperCase() + desc.slice(1);
+  const item: Entrada = { t: tipo, desc, val, cat, data, id };
+  if (card && tipo === "out") { item.card = card.id; item.cardNome = card.nome; if (parc > 1) item.parc = parc; }
+  return { item };
+}
+const fmtData = (iso: string, hoje: string) => iso === hoje ? "hoje" : iso === new Date(Date.parse(hoje) - 864e5).toISOString().slice(0, 10) ? "ontem" : `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+export function resumoEntrada(e: Entrada, hoje: string): string {
+  if (e.t === "inv") {
+    return `${e.op === "c" ? "📈 Compra" : "📉 Venda"}: ${e.q.toLocaleString("pt-BR")} ${e.s} a ${porUn(e.p)}\nTotal: ${brl(e.q * e.p)} · ${fmtData(e.data, hoje)}\nVai para a Carteira (${e.cl === "fii" ? "FIIs e ETFs" : "Ações"}).`;
+  }
+  const linhas = [`${e.t === "in" ? "💵 Receita" : "💸 Gasto"}: ${e.desc} · ${brl(e.val)}`, `Categoria: ${e.cat} · ${fmtData(e.data, hoje)}`];
+  if (e.cardNome) linhas.push(`Cartão ${e.cardNome}${e.parc ? ` em ${e.parc}x de ${brl(Math.floor(e.val / e.parc * 100) / 100)}` : ""}`);
+  return linhas.join("\n");
+}
+const AJUDA = [
+  "Mande uma mensagem por lançamento, do jeito que você falaria:",
+  "• gastei 85 no mercado",
+  "• uber 23,90 ontem",
+  "• farmácia 120 no cartão Nubank",
+  "• tênis 600 em 3x no cartão",
+  "• recebi 3.500 de salário",
+  "• freela 800",
+  "• comprei 100 PETR4 a 38,50",
+  "• vendi 10 HGLG11 a 165",
+  "",
+  "Pode mandar várias linhas numa mensagem só (uma por lançamento).",
+  "/desfazer apaga o último lançamento (se o app ainda não abriu).",
+].join("\n");
+const ERROS: Record<string, string> = {
+  valor: "Não achei o valor. Escreva assim: \"mercado 85\" ou \"recebi 3.500 de salário\".",
+  quantidade: "Não entendi a quantidade. Exemplo: \"comprei 100 PETR4 a 38,50\".",
+  preco: "Faltou o preço. Exemplo: \"comprei 100 PETR4 a 38,50\" (preço de cada) ou \"comprei 100 PETR4 por 3.850 no total\".",
+  qual_cartao: "Qual cartão? Escreva o nome dele, por exemplo: \"farmácia 120 no cartão Nubank\".",
+  vazio: "Mande um lançamento, por exemplo: \"gastei 85 no mercado\".",
+};
+function tgToken(): string { return Deno.env.get("TELEGRAM_BOT_TOKEN") || ""; }
+async function tgSegredo(): Promise<string> {
+  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("vx-tg:" + tgToken()));
+  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 48);
+}
+// deno-lint-ignore no-explicit-any
+async function tg(metodo: string, corpo: Record<string, unknown>): Promise<any> {
+  const r = await fetch(`https://api.telegram.org/bot${tgToken()}/${metodo}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo), signal: AbortSignal.timeout(10000) });
+  const j = await r.json().catch(() => ({}));
+  if (!j.ok) console.warn("telegram", metodo, j.description);
+  return j;
+}
+let botNome = "";
+async function tgConfigurar(): Promise<string> {
+  if (!tgToken()) throw new ErroPublico("o bot do Telegram ainda não foi configurado (falta TELEGRAM_BOT_TOKEN nos Secrets da função)", 503);
+  if (!botNome) {
+    const me = await tg("getMe", {});
+    if (!me.ok) throw new ErroPublico("o token do Telegram não funcionou; confira TELEGRAM_BOT_TOKEN nos Secrets", 503);
+    botNome = me.result.username;
+  }
+  const url = `${Deno.env.get("SUPABASE_URL")}/functions/v1/${Deno.env.get("VX_FUNCAO") || "Mercado"}?tg=1`;
+  const info = await tg("getWebhookInfo", {});
+  if (info.result?.url !== url) {
+    const r = await tg("setWebhook", { url, secret_token: await tgSegredo(), allowed_updates: ["message"], drop_pending_updates: true });
+    if (!r.ok) throw new ErroPublico("não deu para ligar o bot do Telegram agora, tente de novo", 502);
+    await tg("setMyCommands", { commands: [{ command: "ajuda", description: "Exemplos de como lançar" }, { command: "desfazer", description: "Apaga o último lançamento" }] });
+  }
+  return botNome;
+}
+// deno-lint-ignore no-explicit-any
+async function contextoDe(db: any, uid: string, hoje: string): Promise<Contexto> {
+  const per = await db.from("vx_kv").select("v").eq("user_id", uid).eq("k", "caixa_perfis").maybeSingle();
+  const cur = (per.data?.v as { cur?: string } | null)?.cur || "p0";
+  const sfx = cur === "p0" ? "" : "@" + cur;
+  const kv = await db.from("vx_kv").select("k,v").eq("user_id", uid).in("k", ["caixa" + sfx, "caixa_extra" + sfx]);
+  const tx = (kv.data || []).find((r: { k: string }) => r.k === "caixa" + sfx)?.v;
+  const ex = ((kv.data || []).find((r: { k: string }) => r.k === "caixa_extra" + sfx)?.v || {}) as { cards?: unknown; cats?: { out?: string[]; in?: string[] }; inv?: { ativos?: { nome?: string; cl?: string }[] } };
+  const cats = ex.cats && Array.isArray(ex.cats.out) && Array.isArray(ex.cats.in) ? { out: ex.cats.out, in: ex.cats.in } : { out: ["Moradia", "Alimentação", "Transporte", "Lazer", "Saúde", "Contas", "Educação", "Compras", "Outros"], in: ["Salário", "Extra", "Outros"] };
+  const cards = (Array.isArray(ex.cards) ? ex.cards : []).filter((c: { id?: unknown; nome?: unknown }) => c && c.id != null && typeof c.nome === "string").map((c: { id: number; nome: string; banco?: string }) => ({ id: c.id, nome: c.nome, banco: String(c.banco || "").replace(/[-_]/g, " ") }));
+  const hist = (Array.isArray(tx) ? tx : []).slice(-400).reverse().filter((x: { desc?: unknown }) => x && typeof x.desc === "string").map((x: { desc: string; cat: string; tipo: string }) => ({ desc: x.desc, cat: x.cat, tipo: x.tipo }));
+  const carteira: Record<string, string> = {};
+  for (const a of ex.inv?.ativos || []) if (a && typeof a.nome === "string" && (a.cl === "ac" || a.cl === "fii")) carteira[a.nome.toUpperCase()] = a.cl;
+  return { hoje, cards, cats, hist, carteira };
+}
+// deno-lint-ignore no-explicit-any
+async function telegramWebhook(req: Request, db: any): Promise<Response> {
+  const seg = req.headers.get("x-telegram-bot-api-secret-token") || "";
+  const esperado = tgToken() ? await tgSegredo() : "";
+  if (!esperado || seg.length !== esperado.length || !igual(seg, esperado)) return json({ ok: false }, 401);
+  // deno-lint-ignore no-explicit-any
+  const up: any = await req.json().catch(() => ({}));
+  const msg = up.message;
+  if (!msg || !msg.chat || msg.chat.type !== "private") return json({ ok: true });
+  const chat = String(msg.chat.id);
+  const texto = String(msg.text || "").trim();
+  const responder = (text: string) => tg("sendMessage", { chat_id: msg.chat.id, text, disable_web_page_preview: true });
+  const hoje = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+  /* /start CODIGO: liga este chat à conta que pediu o código no app */
+  const st = texto.match(/^\/start(?:\s+([A-Za-z0-9]{6,16}))?$/);
+  if (st) {
+    if (!st[1]) { await responder("Olá! Para usar, abra o Veltrix, vá em Menu > Telegram e toque em Conectar."); return json({ ok: true }); }
+    const c = await db.from("vx_sistema").select("v").eq("k", "tgcod:" + st[1].toUpperCase()).maybeSingle();
+    const v = c.data?.v as { uid?: string; exp?: number } | undefined;
+    if (!v?.uid || !v.exp || v.exp < Date.now()) { await responder("Esse código venceu. Gere outro no Veltrix em Menu > Telegram."); return json({ ok: true }); }
+    await db.from("vx_sistema").delete().eq("k", "tgcod:" + st[1].toUpperCase());
+    // um chat por conta: desliga o anterior
+    const ant = await db.from("vx_sistema").select("v").eq("k", "tgu:" + v.uid).maybeSingle();
+    if (ant.data?.v?.chat) await db.from("vx_sistema").delete().eq("k", "tg:" + ant.data.v.chat);
+    await db.from("vx_sistema").upsert([{ k: "tg:" + chat, v: { uid: v.uid } }, { k: "tgu:" + v.uid, v: { chat, nome: String(msg.from?.first_name || "").slice(0, 40), desde: new Date().toISOString() } }]);
+    await responder("✅ Telegram conectado ao seu Veltrix!\n\n" + AJUDA);
+    return json({ ok: true });
+  }
+  const lig = await db.from("vx_sistema").select("v").eq("k", "tg:" + chat).maybeSingle();
+  const uid = lig.data?.v?.uid as string | undefined;
+  if (!uid) { await responder("Este Telegram ainda não está ligado a uma conta. Abra o Veltrix, vá em Menu > Telegram e toque em Conectar."); return json({ ok: true }); }
+  if (!texto) { await responder("Por enquanto eu só entendo texto. " + ERROS.vazio); return json({ ok: true }); }
+  if (/^\/(ajuda|help)\b/i.test(texto)) { await responder(AJUDA); return json({ ok: true }); }
+  if (/^\/desfazer\b/i.test(texto)) {
+    const ult = await db.from("vx_kv").select("k,v").eq("user_id", uid).like("k", "vx_in:%").order("k", { ascending: false }).limit(1);
+    const r = ult.data?.[0];
+    if (!r) { await responder("Não há lançamento para desfazer aqui: o app já juntou os anteriores. Apague pelo Veltrix."); return json({ ok: true }); }
+    await db.from("vx_kv").delete().eq("user_id", uid).eq("k", r.k);
+    await responder("↩️ Desfeito:\n" + resumoEntrada(r.v as Entrada, hoje));
+    return json({ ok: true });
+  }
+  /* limite simples: até 60 lançamentos pendentes por conta */
+  const pend = await db.from("vx_kv").select("k", { count: "exact", head: true }).eq("user_id", uid).like("k", "vx_in:%");
+  if ((pend.count || 0) >= 60) { await responder("Tem muitos lançamentos esperando o app abrir. Abra o Veltrix para juntar e depois continue."); return json({ ok: true }); }
+  const ctx = await contextoDe(db, uid, hoje);
+  const linhas = texto.split(/\n+/).map((l) => l.trim()).filter(Boolean).slice(0, 10);
+  const ok: string[] = [], erros: string[] = [];
+  let n = 0;
+  for (const l of linhas) {
+    const r = entenderMensagem(l, ctx);
+    if (!r.item) { erros.push(`"${l.slice(0, 40)}": ${ERROS[r.erro || "valor"]}`); continue; }
+    const k = `vx_in:${Date.now().toString(36).padStart(9, "0")}${String(n++).padStart(2, "0")}${Math.random().toString(36).slice(2, 5)}`;
+    const ins = await db.from("vx_kv").insert({ user_id: uid, k, v: r.item, updated_at: new Date().toISOString() });
+    if (ins.error) { console.error("vx_in", ins.error.message); erros.push(`"${l.slice(0, 40)}": não consegui salvar agora, tente de novo.`); continue; }
+    ok.push(resumoEntrada(r.item, hoje));
+  }
+  let resp = "";
+  if (ok.length) resp += `✅ Anotado no Veltrix${ok.length > 1 ? ` (${ok.length})` : ""}\n\n` + ok.join("\n\n");
+  if (erros.length) resp += (resp ? "\n\n" : "") + "⚠️ " + erros.join("\n⚠️ ");
+  if (ok.length) resp += "\n\nAparece no app assim que você abrir. Errou? /desfazer";
+  await responder(resp);
+  return json({ ok: true });
+}
+// deno-lint-ignore no-explicit-any
+async function telegramAcao(acao: string, userId: string, db: any): Promise<unknown> {
+  if (acao === "telegram_status") {
+    const l = await db.from("vx_sistema").select("v").eq("k", "tgu:" + userId).maybeSingle();
+    return { configurado: !!tgToken(), ligado: !!l.data?.v?.chat, nome: l.data?.v?.nome || "", bot: tgToken() ? await tgConfigurar().catch(() => "") : "" };
+  }
+  if (acao === "telegram_codigo") {
+    const bot = await tgConfigurar();
+    const ab = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const codigo = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => ab[b % ab.length]).join("");
+    await db.from("vx_sistema").upsert({ k: "tgcod:" + codigo, v: { uid: userId, exp: Date.now() + 15 * 60e3 } });
+    return { bot, codigo, link: `https://t.me/${bot}?start=${codigo}` };
+  }
+  if (acao === "telegram_desligar") {
+    const l = await db.from("vx_sistema").select("v").eq("k", "tgu:" + userId).maybeSingle();
+    if (l.data?.v?.chat) await db.from("vx_sistema").delete().eq("k", "tg:" + l.data.v.chat);
+    await db.from("vx_sistema").delete().eq("k", "tgu:" + userId);
+    return { ok: true };
+  }
+  throw new ErroPublico("ação desconhecida");
+}
+
 /* ---------------- servidor ---------------- */
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -530,6 +835,7 @@ Deno.serve(async (req) => {
       if (url.searchParams.has("vapid")) return json({ chave: (await vapid()).chavePublica }, 200, "public, max-age=3600");
       return json({ ok: true, servico: "Veltrix mercado" });
     }
+    if (url.searchParams.get("tg") === "1") return await telegramWebhook(req, admin());
     const body = await req.json().catch(() => ({}));
     if (body.acao === "verificar") return json(await verificar(req));
     const userId = await usuario(req);
@@ -551,6 +857,7 @@ Deno.serve(async (req) => {
       await db.from("vx_push").delete().eq("endpoint", String(body.endpoint || "")).eq("user_id", userId);
       return json({ ok: true });
     }
+    if (typeof body.acao === "string" && body.acao.startsWith("telegram_")) return json(await telegramAcao(body.acao, userId, db));
     if (body.acao === "teste") {
       if (Date.now() - (ultimoTeste.get(userId) || 0) < 30e3) throw new ErroPublico("espere alguns segundos para mandar outro teste", 429);
       ultimoTeste.set(userId, Date.now());
