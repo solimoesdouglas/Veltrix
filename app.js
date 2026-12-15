@@ -523,6 +523,38 @@
       '<div class="mk-dt">Data com '+esc(dmy(p.ed))+(p.pd ? ' · pagamento '+esc(dmy(p.pd)) : ' · pagamento a definir')+'</div></div></a></li>';
   }
 
+
+  /* ---------- Telegram: lançar por mensagem ---------- */
+  var tgEstado = null;
+  function montarTelegram(){
+    var alvo = $("v-mais"); if(!alvo || $("vxTg") || !window.VX_SITE) return;
+    var sec = document.createElement("section"); sec.className = "panel"; sec.id = "vxTg";
+    sec.innerHTML = '<h2>Lançar pelo Telegram</h2><p class="mut" style="margin:0 0 10px;font-size:14.5px">Mande uma mensagem como <b>gastei 85 no mercado</b>, <b>farmácia 120 no cartão Nubank</b>, <b>recebi 3.500 de salário</b> ou <b>comprei 100 PETR4 a 38,50</b>. O Veltrix escolhe a categoria e lança sozinho.</p><div id="vxTgBox"><div class="mk-sk" style="height:46px"></div></div>';
+    var primeiro = alvo.querySelector(".panel"); if(primeiro) alvo.insertBefore(sec, primeiro); else alvo.appendChild(sec);
+    var visto = false;
+    var olhar = function(){if(location.hash === "#mais" && !visto){visto = true; statusTelegram()}};
+    window.addEventListener("hashchange", olhar); olhar();
+  }
+  async function statusTelegram(){
+    var box = $("vxTgBox"); if(!box) return;
+    try{tgEstado = await post({acao:"telegram_status"})}
+    catch(e){box.innerHTML = '<p class="mut" style="font-size:14px;margin:0">Não deu para verificar agora ('+esc(e.message)+'). <button class="mk-bell" type="button" id="vxTgDe">Tentar de novo</button></p>'; $("vxTgDe").onclick = statusTelegram; return}
+    desenharTelegram();
+  }
+  function desenharTelegram(link){
+    var box = $("vxTgBox"); if(!box || !tgEstado) return;
+    var h = "";
+    if(!tgEstado.configurado) h = '<p class="mut" style="font-size:14px;margin:0">O bot ainda não foi criado. Falta colocar o <b>TELEGRAM_BOT_TOKEN</b> nos Secrets da função no Supabase (passo a passo no README).</p>';
+    else if(link) h = '<p style="margin:0 0 10px;font-size:15px">Toque no botão, depois em <b>Iniciar</b> no Telegram. O código vale 15 minutos.</p><a class="btn full" style="text-align:center;text-decoration:none;display:block" href="'+esc(link.link)+'" target="_blank" rel="noopener">Abrir no Telegram</a><p class="mut" style="font-size:13.5px;margin:10px 0 0">Ou procure <b>@'+esc(link.bot)+'</b> no Telegram e mande: <b>/start '+esc(link.codigo)+'</b></p><button class="btn ghost full" type="button" id="vxTgOk" style="margin-top:10px">Já conectei</button>';
+    else if(tgEstado.ligado) h = '<p style="margin:0 0 10px;font-size:15px">✅ Conectado'+(tgEstado.nome ? ' ao Telegram de <b>'+esc(tgEstado.nome)+'</b>' : '')+(tgEstado.bot ? '. Converse com <a href="https://t.me/'+esc(tgEstado.bot)+'" target="_blank" rel="noopener">@'+esc(tgEstado.bot)+'</a>' : '')+'.</p><p class="mut" style="font-size:13.5px;margin:0 0 10px">Os lançamentos aparecem aqui quando o app está aberto ou na próxima vez que você abrir.</p><button class="btn ghost full" type="button" id="vxTgOff">Desconectar</button>';
+    else h = '<button class="btn full" type="button" id="vxTgOn">Conectar Telegram</button>';
+    box.innerHTML = h;
+    var on = $("vxTgOn"); if(on) on.onclick = async function(){on.disabled = true; on.textContent = "Gerando código…";
+      try{desenharTelegram(await post({acao:"telegram_codigo"}))}catch(e){on.disabled = false; on.textContent = "Conectar Telegram"; box.insertAdjacentHTML("beforeend", '<p class="mut" style="font-size:13.5px;margin:8px 0 0">'+esc(e.message)+'</p>')}};
+    var ok = $("vxTgOk"); if(ok) ok.onclick = statusTelegram;
+    var off = $("vxTgOff"); if(off) off.onclick = async function(){off.disabled = true; try{await post({acao:"telegram_desligar"}); tgEstado.ligado = false; desenharTelegram()}catch(e){off.disabled = false}};
+  }
+
   /* ---------- API usada pelo index.html ---------- */
   window.VX_MERCADO = {
     abrir: async function(ativos, aplicar){
@@ -536,7 +568,7 @@
       if(aba === "proventos") renderProventos();
     }
   };
-  window.VX_APP_START = function(){montarBarra(); convite()};
+  window.VX_APP_START = function(){montarBarra(); convite(); montarTelegram()};
   var abaUrl = new URLSearchParams(location.search).get("aba");
   if(abaUrl === "alertas" || abaUrl === "proventos") aba = abaUrl;
 })();

@@ -76,3 +76,16 @@ Recomendado no painel do Supabase (Authentication): manter **Confirm email** lig
 ## Proventos da carteira (dividendos, JCP e rendimentos)
 
 Na tela **Mercado > Proventos** aparecem as datas com, os pagamentos e quanto você deve receber das ações e FIIs cadastrados em Carteira (dados do Status Invest, guardados por 12 horas). Uma vez por dia, a partir das 9h, chega um resumo no celular quando um ativo da carteira anuncia proventos, tem data com ou paga. Dá para desligar na própria tela. Basta atualizar o código da função `Mercado`; não precisa rodar SQL novo.
+
+## Lançar pelo Telegram
+
+Mande mensagens como "gastei 85 no mercado", "farmácia 120 no cartão Nubank", "tênis 600 em 3x no cartão", "recebi 3.500 de salário" ou "comprei 100 PETR4 a 38,50" para o bot. Ele entende a frase, escolhe a categoria (aprende com os seus lançamentos anteriores) e o lançamento entra no Veltrix quando o app abre.
+
+Configuração (uma vez):
+1. No Telegram, fale com **@BotFather**, mande `/newbot`, escolha um nome e um usuário terminado em `bot`. Ele responde com um **token**.
+2. No Supabase: **Edge Functions > Secrets > Add new secret**, nome `TELEGRAM_BOT_TOKEN`, valor = o token.
+3. **SQL Editor**: rode `supabase/telegram.sql`.
+4. Atualize o código da função `Mercado` com `supabase/functions/mercado/index.ts` e clique em Deploy.
+5. No Veltrix: **Menu > Lançar pelo Telegram > Conectar Telegram** e toque em Iniciar no Telegram.
+
+Comandos do bot: `/ajuda` (exemplos) e `/desfazer` (apaga o último lançamento que o app ainda não juntou).
