@@ -9,7 +9,7 @@
   /* ---------- tela de login ---------- */
   var css = `
   #vxAuth{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:20px;background:var(--bg);overflow:auto}
-  #vxAuth .box{width:100%;max-width:400px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:24px;box-shadow:var(--shadow)}
+  #vxAuth .box{position:relative;z-index:1;width:100%;max-width:400px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:24px;box-shadow:var(--shadow)}
   #vxAuth .brand{display:flex;align-items:center;gap:10px;margin-bottom:6px}
   #vxAuth .brand img{width:44px;height:auto}
   #vxAuth .brand b{font:800 26px/1 'Saira',sans-serif;letter-spacing:.04em}
@@ -27,6 +27,7 @@
   body.vx-locked .wrap{visibility:hidden}
   #vxSync{position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:40;font-size:13px;font-weight:700;padding:6px 12px;border-radius:999px;background:var(--surface);border:1px solid var(--line);color:var(--muted)}
   #vxSync.err{color:var(--out)}
+  #vxFundo{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;opacity:.5}
   #vxAuth .ck{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.45;color:var(--ink);margin:4px 0 6px}
   #vxAuth .ck input{width:20px;height:20px;min-height:0;margin:1px 0 0;flex:none;accent-color:var(--brand)}
   #vxAuth a,#vxTermos a,#vxCk a{color:var(--brand)}
@@ -56,11 +57,13 @@
     document.body.classList.add("vx-locked");
     if(!auth){auth = el('<div id="vxAuth" role="dialog" aria-modal="true" aria-labelledby="vxT"></div>');document.body.appendChild(auth)}
     var M = MODES[mode];
+    var fundo = fundoMercado();
     auth.innerHTML = '<div class="box"><div class="brand"><img src="logo.png" alt=""><b>VELTRIX</b></div><p id="vxT">'+M.t+'</p><form id="vxF" novalidate>'+M.f+
       '<div class="msg" id="vxMsg" role="status"></div><button class="btn full" type="submit">'+M.b+'</button></form><div class="row2">'+
       (mode==="entrar"?'<button class="lnk" data-m="criar" type="button">Criar conta</button><button class="lnk" data-m="esqueci" type="button">Esqueci a senha</button>':
        mode==="nova"?'':'<button class="lnk" data-m="entrar" type="button">Já tenho conta</button>')+'</div>'+
       '<p class="legal"><a href="termos.html" target="_blank" rel="noopener">Termos de Uso</a> · <a href="privacidade.html" target="_blank" rel="noopener">Privacidade</a></p></div>';
+    auth.insertBefore(fundo, auth.firstChild);
     var msgEl = auth.querySelector("#vxMsg");
     if(msg){msgEl.textContent = msg; msgEl.className = "msg " + (ok ? "ok" : "err")}
     auth.querySelectorAll("[data-m]").forEach(function(b){b.onclick=function(){showAuth(b.dataset.m)}});
@@ -78,6 +81,80 @@
       bo.onclick = function(){var p = pw.selectionStart; mostra(pw.type === "password"); pw.focus(); try{pw.setSelectionRange(p, p)}catch(e){}};
     }
     var first = auth.querySelector("input"); if(first) first.focus();
+  }
+
+  /* ---------- fundo da tela de login: gráfico de mercado em marca d'água, andando devagar ---------- */
+  var fundoEl = null;
+  function fundoMercado(){
+    if(fundoEl) return fundoEl;
+    var cv = document.createElement("canvas"); cv.id = "vxFundo"; cv.setAttribute("aria-hidden", "true");
+    fundoEl = cv;
+    var ctx = cv.getContext("2d"); if(!ctx) return cv;
+    var parado = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var W = 0, H = 0, dpr = 1, LARG = 22, velas = [], linha = [], desl = 0, ult = 0, preco = 100, precoL = 100;
+    function novaVela(){
+      var abre = preco, muda = (Math.random() - .47) * 3.2, fecha = Math.max(20, abre + muda);
+      var max = Math.max(abre, fecha) + Math.random() * 1.6, min = Math.min(abre, fecha) - Math.random() * 1.6;
+      preco = fecha; return {a: abre, f: fecha, max: max, min: min};
+    }
+    function novoPonto(){precoL = Math.max(20, precoL + (Math.random() - .48) * 2.4); return precoL}
+    function medir(){
+      dpr = Math.min(2, window.devicePixelRatio || 1); W = window.innerWidth; H = window.innerHeight;
+      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      var n = Math.ceil(W / LARG) + 3;
+      while(velas.length < n) velas.push(novaVela());
+      while(linha.length < n * 2) linha.push(novoPonto());
+    }
+    function cor(nome, alfa){
+      var v = getComputedStyle(document.documentElement).getPropertyValue(nome).trim() || "#1EE38C";
+      ctx.globalAlpha = alfa; return v;
+    }
+    function escala(lista, f){
+      var lo = Infinity, hi = -Infinity; lista.forEach(function(x){var a = f(x); lo = Math.min(lo, a[0]); hi = Math.max(hi, a[1])});
+      if(hi - lo < 10){var m = (hi + lo) / 2; lo = m - 5; hi = m + 5}
+      return {lo: lo, hi: hi};
+    }
+    function desenhar(){
+      ctx.clearRect(0, 0, W, H);
+      /* grade */
+      ctx.strokeStyle = cor("--muted", .10); ctx.lineWidth = 1; ctx.beginPath();
+      for(var y = 0; y < H; y += 64){ctx.moveTo(0, y + .5); ctx.lineTo(W, y + .5)}
+      for(var x = -(desl % 96); x < W; x += 96){ctx.moveTo(x + .5, 0); ctx.lineTo(x + .5, H)}
+      ctx.stroke();
+      /* candles na metade de baixo */
+      var e = escala(velas, function(v){return [v.min, v.max]}), topo = H * .42, alt = H * .5;
+      var py = function(p){return topo + alt - (p - e.lo) / (e.hi - e.lo) * alt};
+      velas.forEach(function(v, i){
+        var x = i * LARG - desl, sobe = v.f >= v.a;
+        ctx.strokeStyle = ctx.fillStyle = sobe ? cor("--in", .22) : cor("--out", .20);
+        ctx.beginPath(); ctx.moveTo(x + LARG / 2, py(v.max)); ctx.lineTo(x + LARG / 2, py(v.min)); ctx.stroke();
+        var y1 = py(Math.max(v.a, v.f)), y2 = py(Math.min(v.a, v.f));
+        ctx.fillRect(x + 4, y1, LARG - 8, Math.max(2, y2 - y1));
+      });
+      /* linha de cotação na metade de cima, com área */
+      var el = escala(linha, function(p){return [p, p]}), lt = H * .08, la = H * .34, passo = LARG / 2;
+      var ly = function(p){return lt + la - (p - el.lo) / (el.hi - el.lo) * la};
+      ctx.beginPath();
+      linha.forEach(function(p, i){var x = i * passo - desl; i ? ctx.lineTo(x, ly(p)) : ctx.moveTo(x, ly(p))});
+      ctx.strokeStyle = cor("--brand", .35); ctx.lineWidth = 2; ctx.stroke();
+      ctx.lineTo((linha.length - 1) * passo - desl, lt + la); ctx.lineTo(-desl, lt + la); ctx.closePath();
+      ctx.fillStyle = cor("--brand", .05); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    function quadro(t){
+      if(!cv.isConnected){fundoEl = null; return}
+      if(!document.hidden){
+        var dt = ult ? Math.min(100, t - ult) : 16; ult = t;
+        desl += dt * .018; /* ~18 px por segundo */
+        while(desl >= LARG){desl -= LARG; velas.shift(); velas.push(novaVela()); linha.shift(); linha.shift(); linha.push(novoPonto()); linha.push(novoPonto())}
+        desenhar();
+      }else ult = 0;
+      requestAnimationFrame(quadro);
+    }
+    medir();
+    window.addEventListener("resize", function(){if(cv.isConnected){medir(); desenhar()}});
+    if(parado) setTimeout(desenhar, 0); else requestAnimationFrame(quadro);
+    return cv;
   }
   function hideAuth(){if(auth){auth.remove();auth=null}document.body.classList.remove("vx-locked")}
   function v(id){var e=document.getElementById(id);return e?e.value.trim():""}
