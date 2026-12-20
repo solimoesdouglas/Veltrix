@@ -27,7 +27,7 @@
   body.vx-locked .wrap{visibility:hidden}
   #vxSync{position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:40;font-size:13px;font-weight:700;padding:6px 12px;border-radius:999px;background:var(--surface);border:1px solid var(--line);color:var(--muted)}
   #vxSync.err{color:var(--out)}
-  #vxFundo{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;opacity:.5}
+  #vxFundo{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
   #vxAuth .ck{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.45;color:var(--ink);margin:4px 0 6px}
   #vxAuth .ck input{width:20px;height:20px;min-height:0;margin:1px 0 0;flex:none;accent-color:var(--brand)}
   #vxAuth a,#vxTermos a,#vxCk a{color:var(--brand)}
@@ -83,77 +83,73 @@
     var first = auth.querySelector("input"); if(first) first.focus();
   }
 
-  /* ---------- fundo da tela de login: gráfico de mercado em marca d'água, andando devagar ---------- */
+  /* ---------- fundo da tela de login: ícones de organização financeira em marca d'água, flutuando devagar ---------- */
   var fundoEl = null;
+  var ICONES = {
+    carteira: "M4 6h13a1 1 0 0 1 1 1v2 M4 6a2 2 0 0 0 0 4h16v9H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z M16 14.5h1.5",
+    cartao: "M3 6h18v12H3z M3 10h18 M6 15h4",
+    cofrinho: "M5 11c0-3.3 3.1-6 7-6 3 0 5.5 1.5 6.5 3.7H20v4h-1.6c-.5 1.2-1.4 2.2-2.4 2.9V19h-3v-1.6c-.7.1-1.4.1-2 0V19H8v-2.2C6.2 15.7 5 13.5 5 11z M10 5.3L9 3.5 M15 10h.01 M3 10.5c.6 1 1.3 1.2 2 1 M10.5 8h3",
+    moeda: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z",
+    pizza: "M11 4a8 8 0 1 0 9 9h-9z M14 2.5V10h7.5A7.5 7.5 0 0 0 14 2.5z",
+    barras: "M4 20h16 M7 20v-6 M12 20V9 M17 20V5",
+    calendario: "M4 6h16v14H4z M4 10h16 M8 3v5 M16 3v5 M8 14h2 M14 14h2 M8 17h2",
+    recibo: "M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21z M9 8h6 M9 12h6 M9 16h4",
+    meta: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M12 7a5 5 0 1 0 0 10a5 5 0 1 0 0-10z M12 11a1 1 0 1 0 0 2a1 1 0 1 0 0-2z",
+    feito: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M8 12l3 3 5-6",
+    calculadora: "M6 3h12v18H6z M9 7h6 M9 11h.01 M12 11h.01 M15 11h.01 M9 14h.01 M12 14h.01 M15 14h.01 M9 17h.01 M12 17h.01 M15 17h.01"
+  };
   function fundoMercado(){
     if(fundoEl) return fundoEl;
     var cv = document.createElement("canvas"); cv.id = "vxFundo"; cv.setAttribute("aria-hidden", "true");
     fundoEl = cv;
-    var ctx = cv.getContext("2d"); if(!ctx) return cv;
+    var ctx = cv.getContext("2d"); if(!ctx || typeof Path2D === "undefined") return cv;
     var parado = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
-    var W = 0, H = 0, dpr = 1, LARG = 22, velas = [], linha = [], desl = 0, ult = 0, preco = 100, precoL = 100;
-    function novaVela(){
-      var abre = preco, muda = (Math.random() - .47) * 3.2, fecha = Math.max(20, abre + muda);
-      var max = Math.max(abre, fecha) + Math.random() * 1.6, min = Math.min(abre, fecha) - Math.random() * 1.6;
-      preco = fecha; return {a: abre, f: fecha, max: max, min: min};
+    var nomes = Object.keys(ICONES), paths = {}; nomes.forEach(function(n){paths[n] = new Path2D(ICONES[n])});
+    var W = 0, H = 0, dpr = 1, itens = [], ult = 0, cores = {};
+    function lerCores(){var cs = getComputedStyle(document.documentElement); cores = {brand: cs.getPropertyValue("--brand").trim() || "#1EE38C", muted: cs.getPropertyValue("--muted").trim() || "#8D99A3"}}
+    function novo(emQualquerAltura){
+      var t = 26 + Math.random() * 40;
+      return {ic: nomes[Math.floor(Math.random() * nomes.length)], x: Math.random() * W, y: emQualquerAltura ? Math.random() * H : H + t,
+        t: t, vy: 7 + Math.random() * 9, amp: 8 + Math.random() * 18, fase: Math.random() * 6.28, rot: (Math.random() - .5) * .5,
+        vr: (Math.random() - .5) * .12, a: .10 + Math.random() * .14, verde: Math.random() < .55};
     }
-    function novoPonto(){precoL = Math.max(20, precoL + (Math.random() - .48) * 2.4); return precoL}
     function medir(){
       dpr = Math.min(2, window.devicePixelRatio || 1); W = window.innerWidth; H = window.innerHeight;
       cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      var n = Math.ceil(W / LARG) + 3;
-      while(velas.length < n) velas.push(novaVela());
-      while(linha.length < n * 2) linha.push(novoPonto());
+      var n = Math.max(14, Math.min(42, Math.round(W * H / 36000)));
+      while(itens.length < n) itens.push(novo(true));
+      if(itens.length > n) itens.length = n;
+      lerCores();
     }
-    function cor(nome, alfa){
-      var v = getComputedStyle(document.documentElement).getPropertyValue(nome).trim() || "#1EE38C";
-      ctx.globalAlpha = alfa; return v;
-    }
-    function escala(lista, f){
-      var lo = Infinity, hi = -Infinity; lista.forEach(function(x){var a = f(x); lo = Math.min(lo, a[0]); hi = Math.max(hi, a[1])});
-      if(hi - lo < 10){var m = (hi + lo) / 2; lo = m - 5; hi = m + 5}
-      return {lo: lo, hi: hi};
-    }
-    function desenhar(){
-      ctx.clearRect(0, 0, W, H);
-      /* grade */
-      ctx.strokeStyle = cor("--muted", .10); ctx.lineWidth = 1; ctx.beginPath();
-      for(var y = 0; y < H; y += 64){ctx.moveTo(0, y + .5); ctx.lineTo(W, y + .5)}
-      for(var x = -(desl % 96); x < W; x += 96){ctx.moveTo(x + .5, 0); ctx.lineTo(x + .5, H)}
-      ctx.stroke();
-      /* candles na metade de baixo */
-      var e = escala(velas, function(v){return [v.min, v.max]}), topo = H * .42, alt = H * .5;
-      var py = function(p){return topo + alt - (p - e.lo) / (e.hi - e.lo) * alt};
-      velas.forEach(function(v, i){
-        var x = i * LARG - desl, sobe = v.f >= v.a;
-        ctx.strokeStyle = ctx.fillStyle = sobe ? cor("--in", .22) : cor("--out", .20);
-        ctx.beginPath(); ctx.moveTo(x + LARG / 2, py(v.max)); ctx.lineTo(x + LARG / 2, py(v.min)); ctx.stroke();
-        var y1 = py(Math.max(v.a, v.f)), y2 = py(Math.min(v.a, v.f));
-        ctx.fillRect(x + 4, y1, LARG - 8, Math.max(2, y2 - y1));
+    function desenhar(tempo){
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+      itens.forEach(function(it){
+        var x = it.x + Math.sin(tempo / 1600 + it.fase) * it.amp, esc = it.t / 24;
+        ctx.setTransform(dpr * esc * Math.cos(it.rot), dpr * esc * Math.sin(it.rot), -dpr * esc * Math.sin(it.rot), dpr * esc * Math.cos(it.rot), dpr * x, dpr * it.y);
+        ctx.translate(-12, -12);
+        ctx.globalAlpha = it.a; ctx.strokeStyle = ctx.fillStyle = it.verde ? cores.brand : cores.muted;
+        ctx.lineWidth = 1.6; ctx.lineCap = "round"; ctx.lineJoin = "round";
+        ctx.stroke(paths[it.ic]);
+        if(it.ic === "moeda"){ctx.font = "800 8px 'Plus Jakarta Sans',sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("R$", 12, 12.5)}
       });
-      /* linha de cotação na metade de cima, com área */
-      var el = escala(linha, function(p){return [p, p]}), lt = H * .08, la = H * .34, passo = LARG / 2;
-      var ly = function(p){return lt + la - (p - el.lo) / (el.hi - el.lo) * la};
-      ctx.beginPath();
-      linha.forEach(function(p, i){var x = i * passo - desl; i ? ctx.lineTo(x, ly(p)) : ctx.moveTo(x, ly(p))});
-      ctx.strokeStyle = cor("--brand", .35); ctx.lineWidth = 2; ctx.stroke();
-      ctx.lineTo((linha.length - 1) * passo - desl, lt + la); ctx.lineTo(-desl, lt + la); ctx.closePath();
-      ctx.fillStyle = cor("--brand", .05); ctx.fill();
-      ctx.globalAlpha = 1;
+      ctx.globalAlpha = 1; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
     function quadro(t){
       if(!cv.isConnected){fundoEl = null; return}
       if(!document.hidden){
-        var dt = ult ? Math.min(100, t - ult) : 16; ult = t;
-        desl += dt * .018; /* ~18 px por segundo */
-        while(desl >= LARG){desl -= LARG; velas.shift(); velas.push(novaVela()); linha.shift(); linha.shift(); linha.push(novoPonto()); linha.push(novoPonto())}
-        desenhar();
+        var dt = ult ? Math.min(100, t - ult) / 1000 : .016; ult = t;
+        itens.forEach(function(it, i){
+          it.y -= it.vy * dt; it.rot += it.vr * dt;
+          if(it.y < -it.t) itens[i] = novo(false);
+        });
+        desenhar(t);
       }else ult = 0;
       requestAnimationFrame(quadro);
     }
     medir();
-    window.addEventListener("resize", function(){if(cv.isConnected){medir(); desenhar()}});
-    if(parado) setTimeout(desenhar, 0); else requestAnimationFrame(quadro);
+    window.addEventListener("resize", function(){if(cv.isConnected){medir(); desenhar(performance.now())}});
+    new MutationObserver(function(){if(cv.isConnected){lerCores(); if(parado) desenhar(0)}}).observe(document.documentElement, {attributes: true, attributeFilter: ["data-vx"]});
+    if(parado) setTimeout(function(){desenhar(0)}, 0); else requestAnimationFrame(quadro);
     return cv;
   }
   function hideAuth(){if(auth){auth.remove();auth=null}document.body.classList.remove("vx-locked")}
