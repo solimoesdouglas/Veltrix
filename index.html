@@ -105,10 +105,14 @@ try{document.documentElement.dataset.vx=localStorage.getItem("vx_tema")==="light
 .bar1{display:flex;align-items:center;gap:10px;padding:10px 12px;flex-wrap:wrap}
 .pill{border:1px solid var(--line);background:var(--soft);border-radius:10px;padding:6px 10px;min-height:40px;font-weight:700;font-size:15px;color:var(--ink)}
 .ok{color:var(--in);background:var(--inSoft);box-shadow:none}
-nav.tabs{display:flex;gap:2px;overflow-x:auto;flex:1 1 420px;scrollbar-width:none;justify-content:flex-end}
-nav.tabs a{flex:none;text-decoration:none;color:var(--muted);font-weight:700;padding:8px 12px;border-radius:10px;font-size:14px}
+/* barra de seções: sem rolagem; se não couber numa linha, quebra em duas */
+.bar1{row-gap:6px}
+.bar1 .chip.ok{font-size:13px;padding:4px 10px}
+nav.tabs{display:flex;flex-wrap:wrap;gap:2px 2px;flex:1 1 0;min-width:0;justify-content:flex-end}
+nav.tabs a{flex:none;text-decoration:none;color:var(--muted);font-weight:700;padding:8px 11px;border-radius:10px;font-size:14px;white-space:nowrap;transition:background .15s,color .15s}
+nav.tabs a:hover{color:var(--ink);background:var(--soft)}
 nav.tabs a[aria-current=page]{background:var(--brandSoft);color:var(--brand)}
-@media (max-width:900px){nav.tabs{justify-content:flex-start;flex-basis:100%}}
+@media (max-width:1180px){nav.tabs{flex-basis:100%;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}nav.tabs a{text-align:center;padding:8px 4px}}
 .tipb{display:flex;align-items:center;gap:14px;background:var(--tipBg);border:1px solid rgba(30,227,140,.28);color:var(--ink);border-radius:16px;padding:14px 16px;margin-bottom:16px}
 .tipb .tag{background:var(--brandSoft);color:var(--brand);border-radius:999px;padding:3px 10px;font-size:13px;font-weight:800;flex:none}
 .tipb>div{flex:1}.tipb small{display:block;opacity:.9;font-size:13px}
@@ -127,7 +131,7 @@ nav.tabs a[aria-current=page]{background:var(--brandSoft);color:var(--brand)}
   <select id="perfil" class="pill" aria-label="Perfil"></select>
   <span class="chip ok" id="salvo">● Salvo</span>
   <nav class="tabs" id="tabs" aria-label="Seções">
-    <a href="#inicio">Painel</a><a href="#salario">Salário</a><a href="#lancamentos">Lançamentos</a><a href="#contas">Contas</a><a href="#cartoes">Cartões</a><a href="#orcamento">Orçamento</a><a href="#metas">Metas</a><a href="#investimentos">Investimentos</a><a href="#mercado">Mercado</a><a href="#relatorios">Relatórios</a><a href="#mais">Importar e backup</a>
+    <a href="#inicio">Painel</a><a href="#salario">Salário</a><a href="#lancamentos">Lançamentos</a><a href="#contas">Contas</a><a href="#cartoes">Cartões</a><a href="#orcamento">Orçamento</a><a href="#metas">Metas</a><a href="#investimentos">Carteira</a><a href="#mercado">Mercado</a><a href="#relatorios">Relatórios</a><a href="#mais">Conta e backup</a>
   </nav>
 </div>
 <div class="tipb" id="tipb"><span class="tag">DICA</span><div><b>Tudo salvo automaticamente!</b><small>Só lançamentos marcados como pagos entram no saldo da sua conta. Compras no cartão saem do saldo quando a fatura é paga.</small></div><button id="tipPdf">Gerar relatório do mês</button><button class="tx" id="tipX" aria-label="Fechar dica">×</button></div>
@@ -598,10 +602,10 @@ dialog::backdrop{background:rgba(10,20,25,.5)}
 
 <div class="toast" id="toast" role="status" hidden><span id="toastT"></span><button id="toastU" hidden>Desfazer</button></div>
 
-<script src="config.js?v=20261220b"></script>
+<script src="config.js?v=20261220c"></script>
 <script src="vendor/supabase-2.119.2.js"></script>
-<script src="site.js?v=20261220b"></script>
-<script src="app.js?v=20261220b"></script>
+<script src="site.js?v=20261220c"></script>
+<script src="app.js?v=20261220c"></script>
 <script>
 function VeltrixApp(){
 const $=id=>document.getElementById(id);
