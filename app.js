@@ -127,8 +127,10 @@
       var links = Array.prototype.map.call(document.querySelectorAll("#tabs a"), function(a){
         return '<a href="'+esc(a.getAttribute("href"))+'"'+(a.hasAttribute("aria-current")?' aria-current="page"':'')+'>'+esc(a.textContent)+'</a>';
       }).join("");
+      if(window.VX_SITE) links += '<a href="#mais" id="vxMenuTg">Lançar pelo Telegram</a>';
       dlg.innerHTML = '<h2 id="vxMenuT">Menu</h2>'+links+'<div class="mfoot" style="display:grid;gap:8px"><button class="btn ghost full" type="button" id="vxMenuSair" style="color:var(--out)">Sair da conta</button><button class="btn ghost full" type="button" id="vxMenuX">Fechar</button></div>';
       dlg.querySelectorAll("a").forEach(function(a){a.onclick = function(){dlg.close()}});
+      var mtg = $("vxMenuTg"); if(mtg) mtg.onclick = function(){dlg.close(); setTimeout(function(){var t = $("vxTg"); if(t) t.scrollIntoView({block:"start"})}, 250)};
       $("vxMenuX").onclick = function(){dlg.close()};
       var ms = $("vxMenuSair"); ms.hidden = !window.VX_SAIR;
       ms.onclick = function(){if(window.VX_CONFIRMAR_SAIR && !window.VX_CONFIRMAR_SAIR(ms)) {ms.textContent = "Toque de novo para sair"; setTimeout(function(){if(ms.isConnected) ms.textContent = "Sair da conta"}, 4000); return} window.VX_SAIR()};
