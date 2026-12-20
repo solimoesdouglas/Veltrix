@@ -155,7 +155,7 @@ nav.tabs a[aria-current=page]{background:var(--brandSoft);color:var(--brand)}
 .kcard.hero{background:var(--heroBg);color:var(--ink);border-color:var(--heroLine);position:relative;overflow:hidden}
 .spark{display:block;width:100%;height:38px;margin-top:2px}
 .eye{background:none;border:0;color:inherit;cursor:pointer;padding:0 0 0 6px;min-height:30px;display:inline-flex;align-items:center}.eye svg{width:18px;height:18px}
-body.priv .kcard b,body.priv .big,body.priv #dTot,body.priv li .v,body.priv #legend b,body.priv .kpis b{filter:blur(9px)}
+body.priv .kcard b,body.priv .big,body.priv #dTot,body.priv li .v,body.priv #legend b,body.priv .kpis b,body.priv .vxv,body.priv #calBox .hf b.out,body.priv .caldia li b{filter:blur(9px)}
 .kcard.hero .kh,.kcard.hero small{color:var(--heroSub)}
 .kcard.hero b{font-size:26px}
 .ic{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;flex:none}
@@ -202,6 +202,30 @@ body.priv .kcard b,body.priv .big,body.priv #dTot,body.priv li .v,body.priv #leg
 .htip b{color:var(--brand)}
 @media (max-width:420px){.hring{width:108px}.hnum b{font-size:34px}.hfac{grid-template-columns:minmax(0,1fr)}}
 .score strong{font:800 48px/1 'Plus Jakarta Sans',sans-serif}
+.calw{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:22px;align-items:start}
+@media (max-width:760px){.calw{grid-template-columns:minmax(0,1fr)}}
+.calh,.calg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.calh span{font-size:12px;font-weight:700;color:var(--muted);text-align:center;padding-bottom:2px;text-transform:uppercase;letter-spacing:.06em}
+.calg button{all:unset;box-sizing:border-box;position:relative;aspect-ratio:1/1;max-height:64px;border-radius:10px;background:var(--soft);border:1px solid var(--line);cursor:pointer;display:flex;flex-direction:column;justify-content:space-between;padding:6px 7px;font-size:13px;font-weight:700;color:var(--ink);transition:transform .15s}
+.calg button:hover{transform:translateY(-1px)}.calg button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.calg button small{font-size:10.5px;font-weight:700;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.calg button.hj{box-shadow:0 0 0 2px var(--brand) inset}.calg button.sel{outline:2px solid var(--ink);outline-offset:1px}
+.calg button.fut{opacity:.45}.calg i{visibility:hidden}
+.calg button[data-n="1"]{background:color-mix(in srgb,var(--out) 16%,var(--soft))}
+.calg button[data-n="2"]{background:color-mix(in srgb,var(--out) 34%,var(--soft))}
+.calg button[data-n="3"]{background:color-mix(in srgb,var(--out) 58%,var(--soft))}
+.calg button[data-n="4"]{background:var(--out);color:#fff;border-color:transparent}
+.call{display:flex;align-items:center;gap:5px;justify-content:flex-end;font-size:12px;color:var(--muted);margin-top:10px}
+.call b{display:inline-block;width:14px;height:14px;border-radius:4px;border:1px solid var(--line);background:var(--soft)}
+.call b:nth-of-type(2){background:color-mix(in srgb,var(--out) 16%,var(--soft))}.call b:nth-of-type(3){background:color-mix(in srgb,var(--out) 34%,var(--soft))}.call b:nth-of-type(4){background:color-mix(in srgb,var(--out) 58%,var(--soft))}.call b:nth-of-type(5){background:var(--out);border-color:transparent}
+.calx{display:grid;gap:10px}
+.calx .hf b{font-size:15px}
+.calsem{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;align-items:end;height:70px;margin-top:6px}
+.calsem div{display:flex;flex-direction:column;align-items:center;gap:3px;height:100%;justify-content:flex-end}
+.calsem span{display:block;width:100%;max-width:22px;border-radius:4px 4px 2px 2px;background:var(--out);opacity:.75;min-height:2px}
+.calsem small{font-size:11px;color:var(--muted);font-weight:700}
+.caldia ul{list-style:none;margin:6px 0 0;padding:0;font-size:13px}.caldia li{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-top:1px solid var(--line)}
+.caldia li span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fac{display:grid;gap:10px}
 </style>
 <section id="v-inicio" data-v="inicio">
@@ -225,6 +249,22 @@ body.priv .kcard b,body.priv .big,body.priv #dTot,body.priv li .v,body.priv #leg
       <div id="legend"></div>
     </section>
   </div>
+  <section class="panel" id="calBox">
+    <div class="row"><h2 style="margin:0">Calendário de gastos</h2><small class="mut" id="calSub"></small></div>
+    <p class="mut" style="font-size:14px;margin:4px 0 12px">Quanto mais forte a cor, mais você gastou naquele dia. Toque em um dia para ver o que foi.</p>
+    <div class="calw">
+      <div>
+        <div class="calh"><span>Dom</span><span>Seg</span><span>Ter</span><span>Qua</span><span>Qui</span><span>Sex</span><span>Sáb</span></div>
+        <div class="calg" id="calG" role="grid" aria-label="Gastos por dia do mês"></div>
+        <div class="call" aria-hidden="true">Menos <b></b><b></b><b></b><b></b><b></b> Mais</div>
+      </div>
+      <div class="calx">
+        <div class="hf caldia" id="calDia"></div>
+        <div class="hf" id="calTop"></div>
+        <div class="hf"><div class="row"><b>Média por dia da semana</b></div><div class="calsem" id="calSem"></div></div>
+      </div>
+    </div>
+  </section>
   <div class="cgrid">
     <section class="panel hcard">
       <div class="hhead"><span class="heb">Saúde financeira</span><span class="hbadge" id="hBadge"></span></div>
@@ -602,10 +642,10 @@ dialog::backdrop{background:rgba(10,20,25,.5)}
 
 <div class="toast" id="toast" role="status" hidden><span id="toastT"></span><button id="toastU" hidden>Desfazer</button></div>
 
-<script src="config.js?v=20261220c"></script>
+<script src="config.js?v=20261220f"></script>
 <script src="vendor/supabase-2.119.2.js"></script>
-<script src="site.js?v=20261220c"></script>
-<script src="app.js?v=20261220c"></script>
+<script src="site.js?v=20261220f"></script>
+<script src="app.js?v=20261220f"></script>
 <script>
 function VeltrixApp(){
 const $=id=>document.getElementById(id);
@@ -1091,10 +1131,40 @@ function renderInicio(){
   $("hTip").innerHTML=fraco?`<span style="font-size:18px;line-height:1">↗</span><div><b>Para subir até +${Math.round(fraco.max-fraco.p)} pontos:</b> ${esc(fraco.dica)}</div>`:`<span style="font-size:18px;line-height:1">★</span><div><b>Nota máxima neste mês.</b> Suas finanças estão em ótima forma.</div>`;
 }
 
+/* ---------- calendário de gastos (mapa de calor) ---------- */
+let calSel=null;
+function gastosDia(m){
+  const D={};const add=(d,v,desc,cat)=>{if(!d||!d.startsWith(m)||!(v>0))return;(D[d]=D[d]||{t:0,it:[]}).t+=v;D[d].it.push({desc,cat,v})};
+  tx.filter(t=>t.tipo==="out").forEach(t=>add(t.data,+t.val,t.desc,t.cat));
+  const se={};ctx.forEach(i=>{const k=i.serie||i.id;(se[k]=se[k]||{i,v:0,n:0}).v+=+i.val||0;se[k].n++});
+  Object.values(se).forEach(o=>add(o.i.data,Math.round(o.v*100)/100,(o.i.desc||"Compra no cartão")+(o.i.total>1?` (${o.i.total}x)`:""),o.i.cat));
+  return D;
+}
+function renderCal(){
+  const m=mes(),D=gastosDia(m),n=diasMes(m),[y,mm]=m.split("-").map(Number),ini=new Date(y,mm-1,1).getDay();
+  const vals=Object.values(D).map(o=>o.t),mx=Math.max(0,...vals),tot=vals.reduce((a,b)=>a+b,0);
+  const ord=[...vals].sort((a,b)=>a-b),nv=v=>{if(!v)return 0;const r=ord.lastIndexOf(v)/Math.max(1,ord.length-1);return v>=mx?4:r>=.75?4:r>=.5?3:r>=.25?2:1};
+  if(!calSel||!calSel.startsWith(m)){calSel=hoje.startsWith(m)?hoje:(Object.keys(D).sort((a,b)=>D[b].t-D[a].t)[0]||m+"-01")}
+  $("calSub").textContent=`${MESF[mm-1]} ${y}`;
+  let h="";for(let i=0;i<ini;i++)h+="<i></i>";
+  for(let d=1;d<=n;d++){const iso=`${m}-${p2(d)}`,o=D[iso],v=o?o.t:0;
+    h+=`<button type="button" data-d="${iso}" data-n="${nv(v)}" class="${iso===hoje?"hj ":""}${iso===calSel?"sel ":""}${iso>hoje?"fut":""}" aria-label="${d} de ${MESF[mm-1].toLowerCase()}: ${v?brl(v):"sem gastos"}"><span>${d}</span>${v?`<small class="vxv">${v>=1000?(v/1000).toLocaleString("pt-BR",{maximumFractionDigits:1})+"k":Math.round(v)}</small>`:""}</button>`}
+  $("calG").innerHTML=h;
+  const s=D[calSel],ds=+calSel.slice(8,10);
+  $("calDia").innerHTML=`<div class="row"><b>${ds} de ${MESF[mm-1].toLowerCase()}</b><b class="${s?"out":"mut"}">${s?brl(s.t):"R$ 0,00"}</b></div>`+(s?`<ul>${s.it.sort((a,b)=>b.v-a.v).slice(0,5).map(x=>`<li><span>${esc(x.desc||x.cat||"Despesa")}</span><b>${brl(x.v)}</b></li>`).join("")}${s.it.length>5?`<li><span class="mut">e mais ${s.it.length-5}</span></li>`:""}</ul>`:`<small>Nenhum gasto neste dia.</small>`);
+  const top=Object.keys(D).sort((a,b)=>D[b].t-D[a].t).slice(0,3),dc=Object.keys(D).length,ate=hoje.startsWith(m)?+hoje.slice(8,10):n;
+  $("calTop").innerHTML=tot?`<div class="row"><b>Dias que você mais gastou</b></div>${top.map(d=>`<div class="row" style="margin:4px 0"><span>${dm(d)} · ${["dom","seg","ter","qua","qui","sex","sáb"][new Date(d+"T12:00").getDay()]}</span><b class="out">${brl(D[d].t)}</b></div>`).join("")}<small>Gastou em ${dc} de ${ate} dias · média de ${brl(tot/Math.max(1,ate))} por dia</small>`:`<div class="row"><b>Dias que você mais gastou</b></div><small>Sem despesas neste mês ainda.</small>`;
+  const sem=[0,0,0,0,0,0,0],qt=[0,0,0,0,0,0,0];
+  for(let d=1;d<=Math.min(n,ate);d++){const w=new Date(y,mm-1,d).getDay();qt[w]++;const o=D[`${m}-${p2(d)}`];if(o)sem[w]+=o.t}
+  const md=sem.map((v,i)=>qt[i]?v/qt[i]:0),mm2=Math.max(...md)||1,wi=md.indexOf(Math.max(...md));
+  $("calSem").innerHTML=md.map((v,i)=>`<div title="${brl(v)} em média"><span style="height:${Math.max(3,v/mm2*52)}px;${i===wi&&tot?"opacity:1":""}"></span><small>${"DSTQQSS"[i]}</small></div>`).join("");
+}
+$("calG").addEventListener("click",e=>{const b=e.target.closest("button[data-d]");if(!b)return;calSel=b.dataset.d;renderCal()});
+
 /* ---------- gráfico de linhas ---------- */
 function serie12(){const m=mes();return Array.from({length:12},(_,i)=>{const ym=ymAdd(m,i-11),d=M(ym);return {ym,rec:d.rec,gas:d.gastos,saldo:d.rec-d.gastos}})}
 function nice(v){const p=Math.pow(10,Math.floor(Math.log10(v))),f=v/p;return (f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*p}
-const yl=v=>v>=1000?"R$ "+(v/1000).toLocaleString("pt-BR",{maximumFractionDigits:1})+" mil":"R$ "+v.toLocaleString("pt-BR");
+const yl=v=>v>=1000?"R$ "+(v/1000).toLocaleString("pt-BR",{maximumFractionDigits:1})+"k":"R$ "+v.toLocaleString("pt-BR");
 let D12=[],xAt=null;
 function drawChart(){
   const svg=$("chart"),W=svg.clientWidth;if(!W||!D12.length)return;
@@ -1512,7 +1582,7 @@ function render(){
   renderPerfis();syncPer();
   const fc=$("fCat").value;$("fCat").innerHTML=`<option value="">Todas as categorias</option>`+[...new Set([...cats.out,...cats.in])].map(c=>`<option${c===fc?" selected":""}>${esc(c)}</option>`).join("");
   if(!$("bCat").options.length||![...$("bCat").options].every(o=>cats[bTipo].includes(o.value)))fillCats($("bCat"),bTipo,bTipo==="in"?"Extra":"Contas");
-  renderInicio();renderSal();renderInv();renderLista();renderContas();renderCartoes();renderOrc();renderMetas();renderRel();renderImpDest();renderCats();
+  renderInicio();renderCal();renderSal();renderInv();renderLista();renderContas();renderCartoes();renderOrc();renderMetas();renderRel();renderImpDest();renderCats();
 }
 /* ---------- lançamentos que chegaram pelo Telegram ---------- */
 window.VX_RECEBER=function(itens){
