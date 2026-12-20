@@ -11,6 +11,7 @@
 //   POST {acao:"teste"}                manda uma notificação de teste para o usuário logado
 //   POST {acao:"verificar"}            chamado pelo agendamento (pg_cron) a cada 15 minutos
 //   POST {acao:"telegram_status"|"telegram_codigo"|"telegram_desligar"}  ligar o Telegram à conta
+//   POST {acao:"excluir_conta", confirmar:"EXCLUIR"}  apaga a conta e todos os dados (LGPD)
 //   POST ?tg=1                         mensagens do bot do Telegram (webhook com segredo)
 import { createClient } from "npm:@supabase/supabase-js@2";
 import * as webpush from "jsr:@negrel/webpush@0.5.0";
@@ -855,6 +856,20 @@ Deno.serve(async (req) => {
     }
     if (body.acao === "desinscrever") {
       await db.from("vx_push").delete().eq("endpoint", String(body.endpoint || "")).eq("user_id", userId);
+      return json({ ok: true });
+    }
+    if (body.acao === "excluir_conta") {
+      /* LGPD: apaga a conta e todos os dados do usuário logado */
+      if (body.confirmar !== "EXCLUIR") throw new ErroPublico("confirmação inválida");
+      for (const t of ["vx_kv", "vx_alertas", "vx_push"]) {
+        const d = await db.from(t).delete().eq("user_id", userId);
+        if (d.error) { console.error("excluir", t, d.error.message); throw new ErroPublico("não deu para apagar os dados agora; rode supabase/telegram.sql e tente de novo", 503); }
+      }
+      const l = await db.from("vx_sistema").select("v").eq("k", "tgu:" + userId).maybeSingle();
+      if (l.data?.v?.chat) await db.from("vx_sistema").delete().eq("k", "tg:" + l.data.v.chat);
+      await db.from("vx_sistema").delete().eq("k", "tgu:" + userId);
+      const r = await db.auth.admin.deleteUser(userId);
+      if (r.error) { console.error("excluir usuario", r.error.message); throw new ErroPublico("os dados foram apagados, mas não deu para remover o login; tente de novo", 502); }
       return json({ ok: true });
     }
     if (typeof body.acao === "string" && body.acao.startsWith("telegram_")) return json(await telegramAcao(body.acao, userId, db));

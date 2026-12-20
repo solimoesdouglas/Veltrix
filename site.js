@@ -27,17 +27,30 @@
   body.vx-locked .wrap{visibility:hidden}
   #vxSync{position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:40;font-size:13px;font-weight:700;padding:6px 12px;border-radius:999px;background:var(--surface);border:1px solid var(--line);color:var(--muted)}
   #vxSync.err{color:var(--out)}
+  #vxAuth .ck{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.45;color:var(--ink);margin:4px 0 6px}
+  #vxAuth .ck input{width:20px;height:20px;min-height:0;margin:1px 0 0;flex:none;accent-color:var(--brand)}
+  #vxAuth a,#vxTermos a,#vxCk a{color:var(--brand)}
+  #vxAuth .legal{text-align:center;font-size:13px;color:var(--muted);margin:14px 0 0}
+  #vxTermos{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:20px;background:rgba(0,0,0,.6)}
+  #vxTermos .box{width:100%;max-width:420px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:22px}
+  #vxTermos h2{margin:0 0 8px;font-size:19px}#vxTermos p{margin:0 0 12px;color:var(--muted);font-size:15px}
+  #vxCk{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:70;max-width:560px;margin:0 auto;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 10px 30px rgba(0,0,0,.35);font-size:14.5px}
+  #vxCk b{display:block;font-size:15.5px;margin-bottom:4px}#vxCk p{margin:0 0 12px;color:var(--muted)}
+  #vxCk .bt{display:flex;gap:8px;flex-wrap:wrap}#vxCk .bt .btn{flex:1;min-width:130px}
+  #vxDel{margin-top:12px}#vxDel input{width:100%;margin:8px 0}
   `;
   var st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
 
   function el(html){var d=document.createElement("div");d.innerHTML=html.trim();return d.firstChild}
   var MODES = {
     entrar:{t:"Entre na sua conta",f:'<label>E-mail<input id="vxE" type="email" autocomplete="email" required></label><label>Senha<input id="vxP" type="password" autocomplete="current-password" required minlength="6"></label>',b:"Entrar"},
-    criar:{t:"Crie sua conta grátis",f:'<label>Seu nome<input id="vxN" type="text" autocomplete="given-name" required maxlength="40"></label><label>E-mail<input id="vxE" type="email" autocomplete="email" required></label><label>Senha (mínimo 8 caracteres)<input id="vxP" type="password" autocomplete="new-password" required minlength="8"></label>',b:"Criar conta"},
+    criar:{t:"Crie sua conta grátis",f:'<label>Seu nome<input id="vxN" type="text" autocomplete="given-name" required maxlength="40"></label><label>E-mail<input id="vxE" type="email" autocomplete="email" required></label><label>Senha (mínimo 8 caracteres)<input id="vxP" type="password" autocomplete="new-password" required minlength="8"></label><label class="ck"><input id="vxAc" type="checkbox" required> <span>Li e aceito os <a href="termos.html" target="_blank" rel="noopener">Termos de Uso</a> e a <a href="privacidade.html" target="_blank" rel="noopener">Política de Privacidade</a></span></label>',b:"Criar conta"},
     esqueci:{t:"Recuperar senha",f:'<label>E-mail<input id="vxE" type="email" autocomplete="email" required></label>',b:"Enviar link"},
     nova:{t:"Escolha uma nova senha",f:'<label>Nova senha (mínimo 8 caracteres)<input id="vxP" type="password" autocomplete="new-password" required minlength="8"></label>',b:"Salvar senha"}
   };
   var auth = null, mode = "entrar";
+  /* versão dos Termos de Uso e da Política de Privacidade; mudou, pede aceite de novo */
+  var TERMOS_VER = "2026-12-20";
   function showAuth(m, msg, ok){
     mode = m || mode;
     document.body.classList.add("vx-locked");
@@ -46,7 +59,8 @@
     auth.innerHTML = '<div class="box"><div class="brand"><img src="logo.png" alt=""><b>VELTRIX</b></div><p id="vxT">'+M.t+'</p><form id="vxF" novalidate>'+M.f+
       '<div class="msg" id="vxMsg" role="status"></div><button class="btn full" type="submit">'+M.b+'</button></form><div class="row2">'+
       (mode==="entrar"?'<button class="lnk" data-m="criar" type="button">Criar conta</button><button class="lnk" data-m="esqueci" type="button">Esqueci a senha</button>':
-       mode==="nova"?'':'<button class="lnk" data-m="entrar" type="button">Já tenho conta</button>')+'</div></div>';
+       mode==="nova"?'':'<button class="lnk" data-m="entrar" type="button">Já tenho conta</button>')+'</div>'+
+      '<p class="legal"><a href="termos.html" target="_blank" rel="noopener">Termos de Uso</a> · <a href="privacidade.html" target="_blank" rel="noopener">Privacidade</a></p></div>';
     var msgEl = auth.querySelector("#vxMsg");
     if(msg){msgEl.textContent = msg; msgEl.className = "msg " + (ok ? "ok" : "err")}
     auth.querySelectorAll("[data-m]").forEach(function(b){b.onclick=function(){showAuth(b.dataset.m)}});
@@ -98,7 +112,7 @@
         if(!r.error && r.data && r.data.user) guardarCred(em, pw, r.data.user);
       }
       else if(mode==="criar"){
-        r = await sb.auth.signUp({email:v("vxE"),password:document.getElementById("vxP").value,options:{data:{nome:v("vxN")},emailRedirectTo:redirect}});
+        r = await sb.auth.signUp({email:v("vxE"),password:document.getElementById("vxP").value,options:{data:{nome:v("vxN"),termos:TERMOS_VER,termos_em:new Date().toISOString()},emailRedirectTo:redirect}});
         if(!r.error && !r.data.session){showAuth("entrar","Conta criada! Abra o link que enviamos para o seu e-mail e depois entre.",true);return}
       }
       else if(mode==="esqueci"){
@@ -347,6 +361,16 @@
     var p = el('<section class="panel" id="vxConta"><h2>Sua conta</h2><p class="mut" style="margin:0 0 12px"></p><button class="btn ghost full" type="button">Sair da conta</button></section>');
     p.querySelector("p").textContent = "Conectado como " + (user.email || "") + ". Seus dados ficam salvos na nuvem e aparecem em qualquer aparelho em que você entrar.";
     p.querySelector("button").onclick = sair;
+    var ex = el('<div><p class="mut" style="margin:14px 0 0;font-size:14px"><a href="privacidade.html" target="_blank" rel="noopener">Política de Privacidade</a> · <a href="termos.html" target="_blank" rel="noopener">Termos de Uso</a> · <button type="button" id="vxCkAbrir" style="padding:0;font-size:14px;background:none;border:0;color:var(--brand);text-decoration:underline;cursor:pointer;font-family:inherit">Cookies</button></p>'+
+      '<button class="btn ghost full" type="button" id="vxDelAbrir" style="margin-top:12px;color:var(--out)">Excluir minha conta</button>'+
+      '<div id="vxDel" hidden><p style="margin:0;font-size:14.5px">Isso apaga <b>para sempre</b> sua conta e todos os seus dados (lançamentos, cartões, investimentos, alertas e Telegram). Se quiser guardar uma cópia, baixe o backup antes. Para confirmar, digite <b>EXCLUIR</b>:</p>'+
+      '<input id="vxDelTxt" autocomplete="off" autocapitalize="characters" aria-label="Digite EXCLUIR para confirmar"><button class="btn full" type="button" id="vxDelOk" disabled style="background:var(--out);color:#fff">Excluir conta e dados</button><p class="mut" id="vxDelMsg" role="status" style="font-size:14px;margin:8px 0 0"></p></div></div>');
+    p.appendChild(ex);
+    ex.querySelector("#vxCkAbrir").onclick = function(){avisoCookies(true)};
+    ex.querySelector("#vxDelAbrir").onclick = function(){var d = ex.querySelector("#vxDel"); d.hidden = !d.hidden; if(!d.hidden) ex.querySelector("#vxDelTxt").focus()};
+    var txt = ex.querySelector("#vxDelTxt"), okb = ex.querySelector("#vxDelOk");
+    txt.oninput = function(){okb.disabled = txt.value.trim().toUpperCase() !== "EXCLUIR" || offline || !navigator.onLine};
+    okb.onclick = function(){if(txt.value.trim().toUpperCase() === "EXCLUIR") excluirConta(okb, ex.querySelector("#vxDelMsg"))};
     alvo.appendChild(p);
   }
 
@@ -363,8 +387,66 @@
     addSair();
     addSairTopo();
     puxarTelegram();
+    pedirAceite(u);
     document.addEventListener("visibilitychange", function(){if(document.visibilityState === "visible") puxarTelegram()});
     setInterval(function(){if(document.visibilityState === "visible") puxarTelegram()}, 60e3);
+  }
+
+
+  /* ---------- aceite dos Termos e da Política (contas antigas ou versão nova) ---------- */
+  function pedirAceite(u){
+    if(offline || document.getElementById("vxTermos")) return;
+    if(u && u.user_metadata && u.user_metadata.termos === TERMOS_VER) return;
+    var d = el('<div id="vxTermos" role="dialog" aria-modal="true" aria-labelledby="vxTermosT"><div class="box"><h2 id="vxTermosT">Termos de Uso e Privacidade</h2>'+
+      '<p>Para continuar usando o Veltrix, leia e aceite os <a href="termos.html" target="_blank" rel="noopener">Termos de Uso</a> e a <a href="privacidade.html" target="_blank" rel="noopener">Política de Privacidade</a>. Eles explicam quais dados guardamos, para quê, e como baixar ou apagar tudo.</p>'+
+      '<div class="msg" id="vxTermosM" role="status" style="color:var(--out);font-size:14px;min-height:0;margin:0 0 8px"></div>'+
+      '<button class="btn full" type="button" id="vxTermosOk">Li e aceito</button><button class="btn ghost full" type="button" id="vxTermosSair" style="margin-top:8px">Agora não (sair da conta)</button></div></div>');
+    document.body.appendChild(d);
+    var ok = document.getElementById("vxTermosOk");
+    ok.onclick = async function(){
+      ok.disabled = true;
+      try{
+        var r = await sb.auth.updateUser({data:{termos:TERMOS_VER, termos_em:new Date().toISOString()}});
+        if(r.error) throw r.error;
+        d.remove();
+      }catch(e){document.getElementById("vxTermosM").textContent = "Não deu para salvar agora. Verifique a internet e tente de novo."; ok.disabled = false}
+    };
+    document.getElementById("vxTermosSair").onclick = sair;
+  }
+
+  /* ---------- aviso de cookies ---------- */
+  var CK_LS = "vx_cookies";
+  function avisoCookies(forcar){
+    var atual = null; try{atual = JSON.parse(localStorage.getItem(CK_LS) || "null")}catch(e){}
+    if(atual && !forcar) return;
+    var velho = document.getElementById("vxCk"); if(velho) velho.remove();
+    var b = el('<div id="vxCk" role="dialog" aria-labelledby="vxCkT" aria-live="polite"><b id="vxCkT">Cookies e privacidade</b>'+
+      '<p>O Veltrix não usa cookies de publicidade nem de rastreamento. Guardamos no seu aparelho só o essencial para o app funcionar (login, dados para usar sem internet e preferências). Se um dia houver algo opcional, como medição de uso, só será ligado se você aceitar. <a href="privacidade.html#armazenamento" target="_blank" rel="noopener">Saiba mais</a></p>'+
+      '<div class="bt"><button class="btn" type="button" data-ck="1">Aceitar</button><button class="btn ghost" type="button" data-ck="0">Só os essenciais</button></div></div>');
+    document.body.appendChild(b);
+    b.querySelectorAll("[data-ck]").forEach(function(x){x.onclick = function(){
+      try{localStorage.setItem(CK_LS, JSON.stringify({opcionais: x.dataset.ck === "1", em: new Date().toISOString(), v: 1}))}catch(e){}
+      b.remove();
+    }});
+  }
+  window.VX_COOKIES = function(){avisoCookies(true)};
+
+  /* ---------- excluir a conta (LGPD: eliminação dos dados) ---------- */
+  async function excluirConta(btn, msg){
+    btn.disabled = true; msg.textContent = "Excluindo…";
+    try{
+      var s = await sb.auth.getSession(); var tok = s.data && s.data.session && s.data.session.access_token;
+      var fn = (CFG.url || "") + "/functions/v1/" + (CFG.funcaoMercado || "Mercado");
+      var r = await fetch(fn, {method:"POST", headers:{"Content-Type":"application/json", apikey: CFG.anonKey || "", Authorization: "Bearer " + tok}, body: JSON.stringify({acao:"excluir_conta", confirmar:"EXCLUIR"})});
+      var j = await r.json().catch(function(){return {}});
+      if(!r.ok || !j.ok) throw new Error(j.erro || ("servidor respondeu " + r.status));
+      /* apaga também o que ficou neste aparelho */
+      try{Object.keys(localStorage).forEach(function(k){if(k.indexOf(user.id) >= 0 || k === CRED_LS || k === "vx_prov_cache" || k === "vx_ultima_atividade") localStorage.removeItem(k)})}catch(e){}
+      pend.clear(); cache.clear();
+      try{await sb.auth.signOut()}catch(e){}
+      try{sessionStorage.setItem("vx_conta_excluida", "1")}catch(e){}
+      location.reload();
+    }catch(e){msg.textContent = "Não deu para excluir agora (" + e.message + "). Tente de novo com internet."; btn.disabled = false}
   }
 
   /* ---------- lançamentos que chegaram pelo Telegram (linhas "vx_in:..." na nuvem) ---------- */
@@ -406,6 +488,9 @@
     if(location.hash.indexOf("type=recovery")>=0) return; /* o evento acima abre a tela de nova senha */
     vigiarInatividade();
     if(s.data && s.data.session && inativoDemais()){await sairPorInatividade(); return}
+    avisoCookies();
+    var excluida = false; try{excluida = sessionStorage.getItem("vx_conta_excluida") === "1"; sessionStorage.removeItem("vx_conta_excluida")}catch(e){}
+    if(excluida){showAuth("entrar", "Sua conta e todos os seus dados foram excluídos.", true); return}
     var aviso = false; try{aviso = sessionStorage.getItem("vx_saiu_inativo") === "1"; sessionStorage.removeItem("vx_saiu_inativo")}catch(e){}
     if(s.data && s.data.session) entrar(s.data.session.user);
     else if(aviso) showAuth("entrar", "Você ficou mais de 60 minutos sem usar o Veltrix e saiu da conta por segurança. Entre de novo.");

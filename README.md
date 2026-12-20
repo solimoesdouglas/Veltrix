@@ -89,3 +89,11 @@ Configuração (uma vez):
 5. No Veltrix: **Menu > Lançar pelo Telegram > Conectar Telegram** e toque em Iniciar no Telegram.
 
 Comandos do bot: `/ajuda` (exemplos) e `/desfazer` (apaga o último lançamento que o app ainda não juntou).
+
+## Privacidade, termos e cookies (LGPD)
+
+- `privacidade.html` e `termos.html`: Política de Privacidade e Termos de Uso, linkados no login, no Menu e em Importar e backup > Sua conta. Ao mudar o texto de forma importante, troque `TERMOS_VER` em `site.js`: todos precisam aceitar de novo.
+- Cadastro só com o aceite marcado; contas antigas aceitam uma vez ao entrar (data e versão ficam no `user_metadata`).
+- Aviso de cookies: o app não usa cookies, só armazenamento essencial; a escolha fica em `vx_cookies` e pode ser mudada em Menu > Cookies.
+- Fontes servidas pelo próprio site (`fonts/`), sem chamar o Google.
+- **Excluir minha conta** (Importar e backup > Sua conta): a função `Mercado` apaga `vx_kv`, `vx_alertas`, `vx_push`, a ligação do Telegram e o login.
