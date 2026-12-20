@@ -128,10 +128,12 @@
         return '<a href="'+esc(a.getAttribute("href"))+'"'+(a.hasAttribute("aria-current")?' aria-current="page"':'')+'>'+esc(a.textContent)+'</a>';
       }).join("");
       if(window.VX_SITE) links += '<a href="#mais" id="vxMenuTg">Lançar pelo Telegram</a>';
-      dlg.innerHTML = '<h2 id="vxMenuT">Menu</h2>'+links+'<div class="mfoot" style="display:grid;gap:8px"><button class="btn ghost full" type="button" id="vxMenuSair" style="color:var(--out)">Sair da conta</button><button class="btn ghost full" type="button" id="vxMenuX">Fechar</button></div>';
+      var legal = '<p style="text-align:center;font-size:13.5px;margin:12px 0 0;color:var(--muted)"><a href="privacidade.html" target="_blank" rel="noopener" style="color:inherit">Privacidade</a> · <a href="termos.html" target="_blank" rel="noopener" style="color:inherit">Termos de Uso</a>'+(window.VX_COOKIES?' · <button type="button" id="vxMenuCk" style="background:none;border:0;padding:0;color:inherit;text-decoration:underline;font:inherit;cursor:pointer">Cookies</button>':'')+'</p>';
+      dlg.innerHTML = '<h2 id="vxMenuT">Menu</h2>'+links+'<div class="mfoot" style="display:grid;gap:8px"><button class="btn ghost full" type="button" id="vxMenuSair" style="color:var(--out)">Sair da conta</button><button class="btn ghost full" type="button" id="vxMenuX">Fechar</button>'+legal+'</div>';
       dlg.querySelectorAll("a").forEach(function(a){a.onclick = function(){dlg.close()}});
       var mtg = $("vxMenuTg"); if(mtg) mtg.onclick = function(){dlg.close(); setTimeout(function(){var t = $("vxTg"); if(t) t.scrollIntoView({block:"start"})}, 250)};
       $("vxMenuX").onclick = function(){dlg.close()};
+      var mck = $("vxMenuCk"); if(mck) mck.onclick = function(){dlg.close(); window.VX_COOKIES()};
       var ms = $("vxMenuSair"); ms.hidden = !window.VX_SAIR;
       ms.onclick = function(){if(window.VX_CONFIRMAR_SAIR && !window.VX_CONFIRMAR_SAIR(ms)) {ms.textContent = "Toque de novo para sair"; setTimeout(function(){if(ms.isConnected) ms.textContent = "Sair da conta"}, 4000); return} window.VX_SAIR()};
       dlg.showModal();

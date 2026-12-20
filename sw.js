@@ -1,6 +1,6 @@
 /* Veltrix — service worker: abre sem internet (última versão salva) e mostra as notificações de alta e baixa. */
-const VERSAO = "vx-2026-12-20a";
-const BASE = ["./", "index.html", "site.js", "app.js", "config.js", "vendor/supabase-2.119.2.js", "logo.png", "logo-light.png", "manifest.webmanifest", "icons/icon-192.png", "icons/badge-96.png"];
+const VERSAO = "vx-2026-12-20b";
+const BASE = ["./", "index.html", "site.js", "app.js", "config.js", "vendor/supabase-2.119.2.js", "logo.png", "logo-light.png", "manifest.webmanifest", "icons/icon-192.png", "icons/badge-96.png", "fonts/fonts.css", "fonts/PlusJakartaSans-latin-fdb05b.woff2", "fonts/Saira-latin-7068a3.woff2"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(VERSAO).then((c) => c.addAll(BASE)).catch(() => {}).then(() => self.skipWaiting()));

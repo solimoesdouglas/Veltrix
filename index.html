@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' https: data: blob:; connect-src 'self' https://orwwyjxktiaahemcltvo.supabase.co wss://orwwyjxktiaahemcltvo.supabase.co https://api.bcb.gov.br; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' https: data: blob:; connect-src 'self' https://orwwyjxktiaahemcltvo.supabase.co wss://orwwyjxktiaahemcltvo.supabase.co https://api.bcb.gov.br; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#06080B">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -15,9 +15,8 @@
 <meta name="apple-mobile-web-app-title" content="Veltrix">
 <title>Veltrix — controle financeiro</title>
 <meta name="claude:search" content="Veltrix, aplicativo de finanças pessoais em tema escuro com verde neon, para registrar receitas e despesas, contas a pagar e a receber, cartões de crédito com faturas e parcelas, orçamento por categoria e metas de economia. Mostra saldo do mês, nota de saúde financeira, gráfico de 12 meses e permite importar extratos OFX ou CSV, baixar backup e levar os vencimentos para a agenda do celular. Parecido com um controle financeiro ou planilha de gastos, em abas, com tema claro e escuro.">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://orwwyjxktiaahemcltvo.supabase.co" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Saira:wght@700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<link href="fonts/fonts.css" rel="stylesheet">
 <style>
 :root{--bg:#06080B;--surface:#0F1318;--ink:#F1F5F3;--muted:#8D99A3;--line:#1F262E;--soft:#151A20;--brand:#1EE38C;--brand2:#0FB870;--onbrand:#03130B;--brandSoft:rgba(30,227,140,.12);--in:#1EE38C;--inSoft:rgba(30,227,140,.12);--out:#FF5D6C;--outSoft:rgba(255,93,108,.13);--warn:#F7C948;--warnSoft:rgba(247,201,72,.13);--accent:#1EE38C;--onaccent:#03130B;--shadow:0 1px 0 rgba(255,255,255,.03) inset;
 --c1:#338ced;--c2:#e76624;--c3:#00a888;--c4:#d28e05;--c5:#e24d8b;--c6:#0aac23;--c7:#9887ef;--c8:#eb6263;--c0:#56606B;
@@ -599,10 +598,10 @@ dialog::backdrop{background:rgba(10,20,25,.5)}
 
 <div class="toast" id="toast" role="status" hidden><span id="toastT"></span><button id="toastU" hidden>Desfazer</button></div>
 
-<script src="config.js?v=20261220a"></script>
+<script src="config.js?v=20261220b"></script>
 <script src="vendor/supabase-2.119.2.js"></script>
-<script src="site.js?v=20261220a"></script>
-<script src="app.js?v=20261220a"></script>
+<script src="site.js?v=20261220b"></script>
+<script src="app.js?v=20261220b"></script>
 <script>
 function VeltrixApp(){
 const $=id=>document.getElementById(id);
