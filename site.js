@@ -9,7 +9,7 @@
   /* ---------- tela de login ---------- */
   var css = `
   #vxAuth{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:20px;background:var(--bg);overflow:auto}
-  #vxAuth .box{position:relative;z-index:1;width:100%;max-width:400px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:24px;box-shadow:var(--shadow)}
+  #vxAuth .box{width:100%;max-width:400px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:24px;box-shadow:var(--shadow)}
   #vxAuth .brand{display:flex;align-items:center;gap:10px;margin-bottom:6px}
   #vxAuth .brand img{width:44px;height:auto}
   #vxAuth .brand b{font:800 26px/1 'Saira',sans-serif;letter-spacing:.04em}
@@ -56,13 +56,11 @@
     document.body.classList.add("vx-locked");
     if(!auth){auth = el('<div id="vxAuth" role="dialog" aria-modal="true" aria-labelledby="vxT"></div>');document.body.appendChild(auth)}
     var M = MODES[mode];
-    var fundo = fundoMercado();
     auth.innerHTML = '<div class="box"><div class="brand"><img src="logo.png" alt=""><b>VELTRIX</b></div><p id="vxT">'+M.t+'</p><form id="vxF" novalidate>'+M.f+
       '<div class="msg" id="vxMsg" role="status"></div><button class="btn full" type="submit">'+M.b+'</button></form><div class="row2">'+
       (mode==="entrar"?'<button class="lnk" data-m="criar" type="button">Criar conta</button><button class="lnk" data-m="esqueci" type="button">Esqueci a senha</button>':
        mode==="nova"?'':'<button class="lnk" data-m="entrar" type="button">Já tenho conta</button>')+'</div>'+
       '<p class="legal"><a href="termos.html" target="_blank" rel="noopener">Termos de Uso</a> · <a href="privacidade.html" target="_blank" rel="noopener">Privacidade</a></p></div>';
-    auth.insertBefore(fundo, auth.firstChild);
     var msgEl = auth.querySelector("#vxMsg");
     if(msg){msgEl.textContent = msg; msgEl.className = "msg " + (ok ? "ok" : "err")}
     auth.querySelectorAll("[data-m]").forEach(function(b){b.onclick=function(){showAuth(b.dataset.m)}});
@@ -80,85 +78,6 @@
       bo.onclick = function(){var p = pw.selectionStart; mostra(pw.type === "password"); pw.focus(); try{pw.setSelectionRange(p, p)}catch(e){}};
     }
     var first = auth.querySelector("input"); if(first) first.focus();
-  }
-
-  /* ---------- fundo da tela de login: telas do Veltrix em marca d'água, aparecendo uma a uma até encher a página ---------- */
-  var fundoEl = null;
-  var FCSS = `
-  #vxFundo{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;opacity:.2}
-  :root[data-vx="light"] #vxFundo{opacity:.32}
-  #vxFundo .fg{position:absolute;inset:-20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));grid-auto-rows:minmax(150px,auto);gap:18px;padding:20px;animation:vxDeriva 60s linear infinite alternate}
-  #vxFundo .fg{transition:opacity .8s}#vxFundo.sai .fg{opacity:0}
-  #vxFundo .fc{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;color:var(--ink);font-size:13px;opacity:0;transform:translateY(18px) scale(.97);overflow:hidden}
-  #vxFundo.on .fc{animation:vxEntra .9s cubic-bezier(.2,.7,.2,1) forwards;animation-delay:var(--d)}
-  #vxFundo .fc h4{margin:0 0 10px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
-  #vxFundo .big{font:800 26px/1.1 Saira,'Plus Jakarta Sans',sans-serif;margin:0 0 4px}
-  #vxFundo .in{color:var(--in)}#vxFundo .out{color:var(--out)}#vxFundo .mut{color:var(--muted)}
-  #vxFundo .row{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--line);opacity:0}
-  #vxFundo .row:first-of-type{border-top:0}
-  #vxFundo.on .row{animation:vxLinha .5s ease forwards;animation-delay:calc(var(--d) + .4s + var(--i) * .35s)}
-  #vxFundo .ic{width:28px;height:28px;border-radius:9px;display:grid;place-items:center;font-size:14px;background:var(--soft);flex:none}
-  #vxFundo .row b{flex:1;font-weight:700}#vxFundo .row small{display:block;color:var(--muted);font-weight:500}
-  #vxFundo .bars{display:flex;align-items:flex-end;gap:6px;height:90px}
-  #vxFundo .bars i{flex:1;background:var(--brand);border-radius:4px 4px 0 0;height:var(--h);transform:scaleY(0);transform-origin:bottom}
-  #vxFundo .bars i.o{background:var(--out)}
-  #vxFundo.on .bars i{animation:vxCresce .8s ease forwards;animation-delay:calc(var(--d) + .3s + var(--i) * .08s)}
-  #vxFundo .pg{height:10px;border-radius:99px;background:var(--soft);overflow:hidden;margin:8px 0 4px}
-  #vxFundo .pg i{display:block;height:100%;width:var(--w);background:var(--brand);border-radius:99px;transform:scaleX(0);transform-origin:left}
-  #vxFundo .pg i.w{background:var(--warn)}#vxFundo .pg i.o{background:var(--out)}
-  #vxFundo.on .pg i{animation:vxEnche 1.4s ease forwards;animation-delay:calc(var(--d) + .5s)}
-  #vxFundo .rosca circle{fill:none;stroke-width:14;transform:rotate(-90deg);transform-origin:50% 50%}
-  #vxFundo .rosca .s{stroke-dasharray:var(--l) 400;stroke-dashoffset:var(--o)}
-  #vxFundo.on .rosca .s{animation:vxRosca 1.2s ease both;animation-delay:calc(var(--d) + .4s)}
-  #vxFundo .leg{display:grid;gap:4px;font-size:12px}#vxFundo .leg span{display:flex;gap:6px;align-items:center}#vxFundo .leg i{width:9px;height:9px;border-radius:3px;display:inline-block}
-  #vxFundo .cartao{border-radius:14px;padding:16px;height:118px;color:#fff;background:linear-gradient(135deg,#820AD1,#4B0682);display:flex;flex-direction:column;justify-content:space-between;font-weight:700}
-  #vxFundo .chk{width:20px;height:20px;border-radius:6px;border:2px solid var(--line);display:grid;place-items:center;font-size:12px;flex:none}
-  #vxFundo .chk.ok{background:var(--brand);border-color:var(--brand);color:var(--onbrand)}
-  @keyframes vxEntra{to{opacity:1;transform:none}}
-  @keyframes vxLinha{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:none}}
-  @keyframes vxCresce{to{transform:scaleY(1)}}
-  @keyframes vxEnche{to{transform:scaleX(1)}}
-  @keyframes vxRosca{from{stroke-dasharray:0 400}}
-  @keyframes vxDeriva{from{transform:translateY(0)}to{transform:translateY(-120px)}}
-  @media (prefers-reduced-motion:reduce){#vxFundo .fg{animation:none}#vxFundo .fc,#vxFundo .row{opacity:1;transform:none;animation:none!important}#vxFundo .bars i,#vxFundo .pg i{transform:none;animation:none!important}}
-  `;
-  function cartoesFundo(){
-    var ROW = function(ic, nome, sub, val, cls, i){return '<div class="row" style="--i:'+i+'"><span class="ic">'+ic+'</span><b>'+nome+'<small>'+sub+'</small></b><span class="'+cls+'">'+val+'</span></div>'};
-    var BARS = function(hs, neg){return '<div class="bars">'+hs.map(function(h, i){return '<i'+(neg && neg.indexOf(i) >= 0 ? ' class="o"' : '')+' style="--h:'+h+'%;--i:'+i+'"></i>'}).join("")+'</div>'};
-    var segs = [["var(--c1)",38],["var(--c2)",24],["var(--c3)",18],["var(--c4)",12],["var(--c5)",8]], acc = 0, C = 2 * Math.PI * 42;
-    var rosca = '<div style="display:flex;gap:14px;align-items:center"><svg class="rosca" viewBox="0 0 110 110" width="110" height="110"><circle cx="55" cy="55" r="42" style="stroke:var(--soft)"/>'+
-      segs.map(function(sg){var l = C * sg[1] / 100, o = -C * acc / 100; acc += sg[1]; return '<circle class="s" cx="55" cy="55" r="42" style="stroke:'+sg[0]+';--l:'+l.toFixed(1)+';--o:'+o.toFixed(1)+'"/>'}).join("")+
-      '</svg><div class="leg"><span><i style="background:var(--c1)"></i>Moradia 38%</span><span><i style="background:var(--c2)"></i>Alimentação 24%</span><span><i style="background:var(--c3)"></i>Transporte 18%</span><span><i style="background:var(--c4)"></i>Lazer 12%</span><span><i style="background:var(--c5)"></i>Saúde 8%</span></div></div>';
-    return [
-      '<h4>Saldo do mês</h4><p class="big">R$ 4.218,40</p><p class="in" style="margin:0 0 10px;font-weight:700">▲ 12% em relação a novembro</p>'+BARS([40,55,48,62,58,70,66,74,80,77,86,92]),
-      '<h4>Últimos lançamentos</h4>'+ROW("🛒","Mercado","Alimentação · hoje","− R$ 85,00","out",0)+ROW("💼","Salário","Receita · dia 5","+ R$ 3.500,00","in",1)+ROW("⛽","Gasolina","Transporte · ontem","− R$ 200,00","out",2)+ROW("💊","Farmácia","Saúde · cartão","− R$ 120,00","out",3)+ROW("🎬","Cinema","Lazer · sábado","− R$ 64,00","out",4),
-      '<h4>Gastos por categoria</h4>'+rosca,
-      '<h4>Meta: reserva de emergência</h4><p class="big">R$ 6.800 <span class="mut" style="font-size:15px">de R$ 10.000</span></p><div class="pg"><i style="--w:68%"></i></div><p class="mut" style="margin:6px 0 0">68% · faltam 8 meses no ritmo atual</p>',
-      '<h4>Cartão de crédito</h4><div class="cartao"><span>Nubank</span><span style="letter-spacing:.12em">•••• •••• •••• 4821</span><span style="display:flex;justify-content:space-between"><small>Fatura de janeiro</small><span>R$ 1.240,90</span></span></div>',
-      '<h4>Contas a pagar</h4>'+['Luz · vence dia 10','Internet · vence dia 15','Aluguel · vence dia 20','Condomínio · vence dia 25'].map(function(t, i){return '<div class="row" style="--i:'+i+'"><span class="chk'+(i<2?' ok':'')+'">'+(i<2?'✓':'')+'</span><b>'+t.split(' · ')[0]+'<small>'+t.split(' · ')[1]+'</small></b><span class="'+(i<2?'mut':'')+'">'+['R$ 230,00','R$ 99,90','R$ 1.500,00','R$ 420,00'][i]+'</span></div>'}).join(""),
-      '<h4>Orçamento do mês</h4>'+[["Alimentação","72%",""],["Transporte","48%",""],["Lazer","91%","w"],["Compras","104%","o"]].map(function(o){return '<div style="margin-bottom:8px"><div style="display:flex;justify-content:space-between"><b>'+o[0]+'</b><span class="mut">'+o[1]+'</span></div><div class="pg"><i class="'+o[2]+'" style="--w:'+Math.min(100,parseInt(o[1]))+'%"></i></div></div>'}).join(""),
-      '<h4>Receitas e despesas</h4>'+BARS([70,52,74,48,72,60,78,55,80,50,84,46],[1,3,5,7,9,11])+'<p class="mut" style="margin:8px 0 0">Jul a dez · verde entra, vermelho sai</p>',
-      '<h4>Investimentos</h4><p class="big">R$ 23.540,12</p><p class="in" style="margin:0 0 6px;font-weight:700">▲ R$ 1.204,30 no ano</p>'+ROW("🏦","Tesouro Selic","Renda fixa","R$ 12.300","",0)+ROW("📈","Ações","Carteira","R$ 7.840","",1)+ROW("🏢","FIIs","Rendimentos mensais","R$ 3.400","",2),
-      '<h4>Saúde financeira</h4><p class="big in">82 <span class="mut" style="font-size:15px">de 100</span></p><div class="pg"><i style="--w:82%"></i></div><p class="mut" style="margin:6px 0 0">Gastou menos do que ganhou nos últimos 6 meses</p>'
-    ];
-  }
-  function fundoMercado(){
-    if(fundoEl) return fundoEl;
-    if(!document.getElementById("vxFundoCss")){var st = document.createElement("style"); st.id = "vxFundoCss"; st.textContent = FCSS; document.head.appendChild(st)}
-    var d = document.createElement("div"); d.id = "vxFundo"; d.setAttribute("aria-hidden", "true");
-    var cs = cartoesFundo(), ordem = [];
-    for(var i = 0; i < 24; i++) ordem.push(cs[i % cs.length]);
-    d.innerHTML = '<div class="fg">' + ordem.map(function(h, i){return '<section class="fc" style="--d:'+(i * .45).toFixed(2)+'s">'+h+'</section>'}).join("") + '</div>';
-    fundoEl = d;
-    /* começa logo e repete o "encher a página" a cada 40 s */
-    var ligar = function(){d.classList.remove("on", "sai"); void d.offsetWidth; d.classList.add("on")};
-    requestAnimationFrame(ligar);
-    var tm = setInterval(function(){
-      if(!d.isConnected){clearInterval(tm); fundoEl = null; return}
-      if(document.hidden) return;
-      d.classList.add("sai"); setTimeout(ligar, 900);
-    }, 40000);
-    return d;
   }
   function hideAuth(){if(auth){auth.remove();auth=null}document.body.classList.remove("vx-locked")}
   function v(id){var e=document.getElementById(id);return e?e.value.trim():""}
