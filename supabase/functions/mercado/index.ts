@@ -582,7 +582,21 @@ export function entenderMensagem(texto: string, ctx: Contexto): { item?: Entrada
   tiraData(/\banteontem\b/, () => menosDias(2));
   tiraData(/\bontem\b/, () => menosDias(1));
   tiraData(/\bhoje\b/, () => ctx.hoje);
-  tiraData(/\b(?:dia|em|no dia)?\s*(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/, (m) => {
+  // "10 de dezembro", "dia 3 de novembro de 2025"
+  const MESES_BR = ["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+  tiraData(new RegExp(`\\b(?:dia|em|no dia|data)?\\s*(\\d{1,2})\\s+de\\s+(${MESES_BR.join("|")})(?:\\s+(?:de\\s+)?(\\d{4}))?\\b`), (m) => {
+    const dd = Number(m[1]); if (dd < 1 || dd > 31) return null;
+    const ano = m[3] || ctx.hoje.slice(0, 4), mm = String(MESES_BR.indexOf(m[2]) + 1).padStart(2, "0");
+    const d = `${ano}-${mm}-${String(dd).padStart(2, "0")}`;
+    if (isNaN(Date.parse(d)) || new Date(Date.parse(d)).toISOString().slice(0, 10) !== d) return null;
+    return !m[3] && d > ctx.hoje ? `${Number(ano) - 1}${d.slice(4)}` : d;
+  });
+  // "na segunda", "sexta passada": o último dia da semana com esse nome (hoje não conta)
+  const SEMANA = ["domingo", "segunda", "terca", "quarta", "quinta", "sexta", "sabado"];
+  const ultimo = (m: RegExpMatchArray) => { const alvo = SEMANA.indexOf(m[1]), hj = new Date(Date.parse(ctx.hoje)).getUTCDay(); return menosDias(((hj - alvo + 7) % 7) || 7); };
+  tiraData(new RegExp(`\\b(?:na|no|em)\\s+(${SEMANA.join("|")})(?:-feira| feira)?(?:\\s+passad[oa])?\\b`), ultimo);
+  tiraData(new RegExp(`\\b(${SEMANA.join("|")})(?:(?:-feira| feira)(?:\\s+passad[oa])?|\\s+passad[oa])\\b`), ultimo);
+  tiraData(/\b(?:dia|em|no dia|data)?\s*(\d{1,2})[\/-](\d{1,2})(?:[\/-](\d{2,4}))?\b/, (m) => {
     const ano = m[3] ? (m[3].length === 2 ? "20" + m[3] : m[3]) : ctx.hoje.slice(0, 4);
     const d = `${ano}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
     if (isNaN(Date.parse(d))) return null;
@@ -676,8 +690,10 @@ const AJUDA = [
   "• recebi 3.500 de salário",
   "• freela 800",
   "• comprei 100 PETR4 a 38,50",
+  "• comprei 100 PETR4 a 38,50 dia 10/12 (compra em outro dia)",
   "• vendi 10 HGLG11 a 165",
   "",
+  "A data é opcional: sem data, vale hoje. Pode escrever ontem, dia 10, 10/12, 10/12/2025, 10 de dezembro ou na segunda.",
   "Pode mandar várias linhas numa mensagem só (uma por lançamento).",
   "/desfazer apaga o último lançamento (se o app ainda não abriu).",
 ].join("\n");

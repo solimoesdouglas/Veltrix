@@ -533,7 +533,7 @@
   function montarTelegram(){
     var alvo = $("v-mais"); if(!alvo || $("vxTg") || !window.VX_SITE) return;
     var sec = document.createElement("section"); sec.className = "panel"; sec.id = "vxTg";
-    sec.innerHTML = '<h2>Lançar pelo Telegram</h2><p class="mut" style="margin:0 0 10px;font-size:14.5px">Mande uma mensagem como <b>gastei 85 no mercado</b>, <b>farmácia 120 no cartão Nubank</b>, <b>recebi 3.500 de salário</b> ou <b>comprei 100 PETR4 a 38,50</b>. O Veltrix escolhe a categoria e lança sozinho.</p><div id="vxTgBox"><div class="mk-sk" style="height:46px"></div></div>';
+    sec.innerHTML = '<h2>Lançar pelo Telegram</h2><p class="mut" style="margin:0 0 10px;font-size:14.5px">Mande uma mensagem como <b>gastei 85 no mercado</b>, <b>farmácia 120 no cartão Nubank</b>, <b>recebi 3.500 de salário</b> ou <b>comprei 100 PETR4 a 38,50 dia 10/12</b>. O Veltrix escolhe a categoria e lança sozinho. Sem data, vale o dia de hoje.</p><div id="vxTgBox"><div class="mk-sk" style="height:46px"></div></div>';
     var primeiro = alvo.querySelector(".panel"); if(primeiro) alvo.insertBefore(sec, primeiro); else alvo.appendChild(sec);
     var visto = false;
     var olhar = function(){if(location.hash === "#mais" && !visto){visto = true; statusTelegram()}};
