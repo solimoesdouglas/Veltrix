@@ -5,6 +5,7 @@
 // Rotas:
 //   GET  ?noticias=ultimas|mercado|negocios|internacional|economia|cripto
 //   GET  ?cotacoes=IBOV,DOLAR,BTC,PETR4,MXRF11
+//   GET  ?cotacao_dia=USDT&data=2026-12-10
 //   GET  ?vapid=1                      chave pública das notificações (criada sozinha na primeira vez)
 //   POST {acao:"inscrever", sub}       guarda o aparelho do usuário logado
 //   POST {acao:"desinscrever", endpoint}
@@ -151,6 +152,39 @@ async function cotacao(s: string): Promise<Cot | null> {
     }
     return await cotacaoGecko(s);
   });
+}
+/* cotação de um dia: hoje = preço atual; dia passado = fechamento daquele dia (ou do último pregão antes dele) */
+export const CRIPTO = Object.keys(GECKO);
+export async function cotacaoDia(s: string, data: string): Promise<{ s: string; preco: number; data: string } | null> {
+  s = s.toUpperCase().trim();
+  if (!/^[A-Z0-9]{2,12}$/.test(s) || !/^\d{4}-\d{2}-\d{2}$/.test(data)) return null;
+  const hoje = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+  if (data >= hoje) { const c = await cotacao(s); return c ? { s, preco: c.preco, data: hoje } : null; }
+  const r = await cache(`cd:${s}:${data}`, 12 * 3600e3, async () => {
+    const m = simbolo(s), t0 = Math.floor(Date.parse(data + "T00:00:00Z") / 1000);
+    for (const host of ["query1", "query2"]) {
+      try {
+        const r = await buscar(`https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(m.y)}?period1=${t0 - 8 * 86400}&period2=${t0 + 86400}&interval=1d`, 7000);
+        if (!r.ok) continue;
+        const res = (await r.json())?.chart?.result?.[0];
+        const ts: number[] = res?.timestamp || [], cl: (number | null)[] = res?.indicators?.quote?.[0]?.close || [];
+        let melhor: { preco: number; data: string } | null = null;
+        ts.forEach((x, i) => { const d = new Date((x + (res?.meta?.gmtoffset || 0)) * 1000).toISOString().slice(0, 10); if (d <= data && typeof cl[i] === "number") melhor = { preco: cl[i] as number, data: d }; });
+        if (melhor) return { s, ...(melhor as { preco: number; data: string }) };
+      } catch (e) { console.warn("cotação do dia", m.y, String(e)); }
+    }
+    const id = GECKO[s];
+    if (id) {
+      try {
+        const r = await buscar(`https://api.coingecko.com/api/v3/coins/${id}/history?date=${data.slice(8, 10)}-${data.slice(5, 7)}-${data.slice(0, 4)}&localization=false`, 7000);
+        const preco = r.ok ? (await r.json())?.market_data?.current_price?.brl : null;
+        if (typeof preco === "number") return { s, preco, data };
+      } catch (e) { console.warn("coingecko histórico", s, String(e)); }
+    }
+    return null;
+  });
+  if (!r) memo.delete(`cd:${s}:${data}`);
+  return r;
 }
 export async function cotacoes(lista: string[]): Promise<Record<string, Cot>> {
   const out: Record<string, Cot> = {};
@@ -520,7 +554,7 @@ function igual(a: string, b: string): boolean { let d = 0; for (let i = 0; i < a
    aos dados quando abre (assim nada que está aberto no celular é sobrescrito). */
 export type Entrada =
   | { t: "out" | "in"; desc: string; val: number; cat: string; data: string; card?: number | string; cardNome?: string; parc?: number; id: string }
-  | { t: "inv"; op: "c" | "v"; s: string; cl: "ac" | "fii"; q: number; p: number; data: string; id: string };
+  | { t: "inv"; op: "c" | "v"; s: string; cl: "ac" | "fii" | "cr"; q: number; p: number; data: string; id: string; auto?: boolean };
 export type Contexto = {
   hoje: string;
   cards: { id: number | string; nome: string; banco?: string }[];
@@ -530,7 +564,7 @@ export type Contexto = {
 };
 const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 /* "1.234,56" "85" "85,9" "1500.50" "2 mil" "2,5k" → número */
-export function valorBR(txt: string): number {
+export function valorBR(txt: string, casas = 2): number {
   let t = txt.trim().toLowerCase().replace(/^r\$\s*/, "");
   let mult = 1;
   const m = t.match(/^([\d.,]+)\s*(mil|k)$/); if (m) { t = m[1]; mult = 1000; }
@@ -538,7 +572,7 @@ export function valorBR(txt: string): number {
   if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
   else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "");
   const v = parseFloat(t) * mult;
-  return Number.isFinite(v) ? Math.round(v * 100) / 100 : NaN;
+  return Number.isFinite(v) ? Math.round(v * 10 ** casas) / 10 ** casas : NaN;
 }
 const PALAVRAS_CAT: [string, string[]][] = [
   ["Alimentação", ["mercado", "supermercado", "ifood", "i food", "restaurante", "lanche", "lanchonete", "padaria", "almoco", "jantar", "cafe", "pizza", "hamburguer", "acougue", "feira", "hortifruti", "delivery", "comida", "rappi", "sorvete", "marmita", "atacadao", "assai", "carrefour"]],
@@ -609,6 +643,17 @@ export function entenderMensagem(texto: string, ctx: Contexto): { item?: Entrada
     if (d > ctx.hoje) { const x = new Date(Date.parse(ctx.hoje.slice(0, 8) + "01") - 864e5).toISOString().slice(0, 8); d = x + String(dd).padStart(2, "0"); }
     return isNaN(Date.parse(d)) ? null : d;
   });
+  /* cripto (USDT, BTC...): "comprei 500 USDT", "adicionei 500 usdt", "vendi 0,01 BTC a 550 mil". Sem preço, vale a cotação do dia. */
+  const crx = t.match(new RegExp(`\\b(comprei|compra|vendi|venda|adicionei|acrescentei|adiciona|acrescenta|coloquei|aportei|tenho mais|mais)\\s+([\\d.,]+(?:\\s*(?:mil|k)\\b)?)\\s*(?:de\\s+)?(${CRIPTO.join("|").toLowerCase()})\\b\\s*(?:(a|@|cada|por|no total|total|pagando|cotacao de|cotado a|de)\\s*)?(?:r\\$\\s*)?([\\d.,]+(?:\\s*(?:mil|k)\\b)?)?\\s*(cada|no total|total)?`));
+  if (crx) {
+    const s = crx[3].toUpperCase(), q = valorBR(crx[2], 8);
+    if (!(q > 0)) return { erro: "quantidade" };
+    const v = crx[5] ? valorBR(crx[5]) : NaN;
+    const total = /total/.test(crx[6] || "") || /total/.test(crx[4] || "") || (crx[4] === "por" && crx[6] !== "cada");
+    const op = /vend/.test(crx[1]) ? "v" : "c";
+    if (v > 0) return { item: { t: "inv", op, s, cl: "cr", q, p: Math.round((total ? v / q : v) * 1e6) / 1e6, data, id } };
+    return { item: { t: "inv", op, s, cl: "cr", q, p: 0, data, id, auto: true } };
+  }
   /* compra/venda de ações e FIIs: "comprei 100 PETR4 a 38,50", "vendi 10 cotas de HGLG11 por 1600" */
   const inv = t.match(/\b(comprei|compra|vendi|venda)\s+([\d.,]+)\s*(?:acoes|acao|cotas?|papeis|unidades)?\s*(?:de\s+|da\s+|do\s+)?([a-z]{4}\d{1,2}[a-z]?)\b\s*(?:(a|@|cada|por|no total|total|pagando|preco de|valor de|de)\s*)?(?:r\$\s*)?([\d.,]+(?:\s*(?:mil|k))?)?\s*(cada|no total|total)?/);
   if (inv) {
@@ -675,7 +720,7 @@ export function entenderMensagem(texto: string, ctx: Contexto): { item?: Entrada
 const fmtData = (iso: string, hoje: string) => iso === hoje ? "hoje" : iso === new Date(Date.parse(hoje) - 864e5).toISOString().slice(0, 10) ? "ontem" : `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 export function resumoEntrada(e: Entrada, hoje: string): string {
   if (e.t === "inv") {
-    return `${e.op === "c" ? "📈 Compra" : "📉 Venda"}: ${e.q.toLocaleString("pt-BR")} ${e.s} a ${porUn(e.p)}\nTotal: ${brl(e.q * e.p)} · ${fmtData(e.data, hoje)}\nVai para a Carteira (${e.cl === "fii" ? "FIIs e ETFs" : "Ações"}).`;
+    return `${e.op === "c" ? "📈 Compra" : "📉 Venda"}: ${e.q.toLocaleString("pt-BR")} ${e.s} a ${porUn(e.p)}${e.auto ? " (cotação do dia)" : ""}\nTotal: ${brl(e.q * e.p)} · ${fmtData(e.data, hoje)}\nVai para a Carteira (${e.cl === "fii" ? "FIIs e ETFs" : e.cl === "cr" ? "Criptoativos" : "Ações"}).`;
   }
   const linhas = [`${e.t === "in" ? "💵 Receita" : "💸 Gasto"}: ${e.desc} · ${brl(e.val)}`, `Categoria: ${e.cat} · ${fmtData(e.data, hoje)}`];
   if (e.cardNome) linhas.push(`Cartão ${e.cardNome}${e.parc ? ` em ${e.parc}x de ${brl(Math.floor(e.val / e.parc * 100) / 100)}` : ""}`);
@@ -692,6 +737,7 @@ const AJUDA = [
   "• comprei 100 PETR4 a 38,50",
   "• comprei 100 PETR4 a 38,50 dia 10/12 (compra em outro dia)",
   "• vendi 10 HGLG11 a 165",
+  "• comprei 500 USDT (usa a cotação do dia sozinho)",
   "",
   "A data é opcional: sem data, vale hoje. Pode escrever ontem, dia 10, 10/12, 10/12/2025, 10 de dezembro ou na segunda.",
   "Pode mandar várias linhas numa mensagem só (uma por lançamento).",
@@ -799,6 +845,11 @@ async function telegramWebhook(req: Request, db: any): Promise<Response> {
   for (const l of linhas) {
     const r = entenderMensagem(l, ctx);
     if (!r.item) { erros.push(`"${l.slice(0, 40)}": ${ERROS[r.erro || "valor"]}`); continue; }
+    if (r.item.t === "inv" && r.item.auto) {
+      const c = await cotacaoDia(r.item.s, r.item.data).catch(() => null);
+      if (!c) { erros.push(`"${l.slice(0, 40)}": não consegui a cotação do ${r.item.s} agora. Mande com o preço, ex.: "comprei ${r.item.q.toLocaleString("pt-BR")} ${r.item.s} a 5,50".`); continue; }
+      r.item.p = Math.round(c.preco * 1e6) / 1e6;
+    }
     const k = `vx_in:${Date.now().toString(36).padStart(9, "0")}${String(n++).padStart(2, "0")}${Math.random().toString(36).slice(2, 5)}`;
     const ins = await db.from("vx_kv").insert({ user_id: uid, k, v: r.item, updated_at: new Date().toISOString() });
     if (ins.error) { console.error("vx_in", ins.error.message); erros.push(`"${l.slice(0, 40)}": não consegui salvar agora, tente de novo.`); continue; }
@@ -843,6 +894,12 @@ Deno.serve(async (req) => {
       if (cat !== null) return json({ categoria: cat, itens: await noticias(cat) }, 200, "public, max-age=600");
       const cs = url.searchParams.get("cotacoes");
       if (cs !== null) return json({ cotacoes: await cotacoes(cs.split(",")), hora: new Date().toISOString() }, 200, "public, max-age=120");
+      const cd = url.searchParams.get("cotacao_dia");
+      if (cd !== null) {
+        /* ex.: ?cotacao_dia=USDT&data=2026-12-10 */
+        const c = await cotacaoDia(cd, url.searchParams.get("data") || new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10));
+        return c ? json(c, 200, "public, max-age=300") : json({ erro: "sem cotação para esse ativo e dia" }, 404);
+      }
       const pv = url.searchParams.get("proventos");
       if (pv !== null) {
         /* ex.: ?proventos=PETR4,HGLG11:fii (até 30 ativos) */
