@@ -642,10 +642,10 @@ dialog::backdrop{background:rgba(10,20,25,.5)}
 
 <div class="toast" id="toast" role="status" hidden><span id="toastT"></span><button id="toastU" hidden>Desfazer</button></div>
 
-<script src="config.js?v=20261224b"></script>
+<script src="config.js?v=20261224c"></script>
 <script src="vendor/supabase-2.119.2.js"></script>
-<script src="site.js?v=20261224b"></script>
-<script src="app.js?v=20261224b"></script>
+<script src="site.js?v=20261224c"></script>
+<script src="app.js?v=20261224c"></script>
 <script>
 function VeltrixApp(){
 const $=id=>document.getElementById(id);
@@ -1372,6 +1372,7 @@ function renderSal(){
 /* ---------- investimentos ---------- */
 const ICL=[
   {id:"rf",nome:"CDB e Renda Fixa",modo:"valor",ex:"CDB Banco X 110% do CDI",cor:"var(--c1)"},
+  {id:"cf",nome:"Cofrinhos",modo:"valor",ex:"Cofre da viagem",cor:"var(--c6)"},
   {id:"td",nome:"Tesouro Direto",modo:"valor",ex:"Tesouro Selic 2029",cor:"var(--c3)"},
   {id:"cr",nome:"Criptoativos",modo:"qtd",ex:"USDT",cor:"var(--c4)"},
   {id:"fi",nome:"Fundos de Investimento",modo:"valor",ex:"Fundo Multimercado X",cor:"var(--c7)"},
@@ -1379,6 +1380,9 @@ const ICL=[
   {id:"fii",nome:"Fundos imobiliários, ETFs, FIDCs e outros",modo:"qtd",ex:"MXRF11",cor:"var(--c5)"}
 ];
 const iCl=id=>ICL.find(c=>c.id===id);
+/* cofrinhos que já aparecem prontos (vazios) até a pessoa guardar algo ou dispensar */
+const COFRES_PADRAO=["Cofre de Emergência","Cofre de Proventos"];
+const cofresSugeridos=()=>COFRES_PADRAO.filter(n=>!inv.ativos.some(a=>a.cl==="cf"&&norm(a.nome)===norm(n))&&!(inv.cofresOff||[]).includes(n));
 const r2=v=>Math.round(v*100)/100;
 const pct2=x=>(x*100).toFixed(2).replace(".",",")+"%";
 const qf=v=>v.toLocaleString("pt-BR",{maximumFractionDigits:8});
@@ -1407,19 +1411,21 @@ const fld=(id,lbl,type,extra="")=>`<label class="${/full/.test(extra)?"full":""}
 function openDi(act){
   diAct=act;const c=iCl(act.cl),a=act.a,qtd=c.modo==="qtd";let f="";
   if(act.k==="add"||act.k==="mais"){
-    $("diT").textContent=act.k==="mais"?(qtd?"Nova compra de ":"Novo aporte em ")+a.nome:"Adicionar em "+c.nome;
-    f+=fld("diN",qtd?"Ativo (código)":"Nome do produto","text",`full required maxlength="40" placeholder="Ex.: ${esc(c.ex)}" ${a?`value="${esc(a.nome)}" disabled`:""}`);
+    const cf=act.cl==="cf";
+    $("diT").textContent=act.k==="mais"?(qtd?"Nova compra de ":cf?"Guardar no ":"Novo aporte em ")+a.nome:cf?"Criar cofrinho":"Adicionar em "+c.nome;
+    f+=fld("diN",qtd?"Ativo (código)":cf?"Nome do cofrinho":"Nome do produto","text",`full required maxlength="40" placeholder="Ex.: ${esc(c.ex)}" ${a?`value="${esc(a.nome)}" disabled`:""}`);
     if(qtd)f+=fld("diQ","Quantidade","number",'required step="any" min="0" inputmode="decimal"')+fld("diP","Preço de compra (por unidade)","number",'required step="any" min="0" inputmode="decimal"');
-    else f+=fld("diV","Valor aplicado (R$)","number",'required step="0.01" min="0.01" inputmode="decimal"');
-    f+=fld("diD","Data da compra","date",`required value="${hoje}"`);
+    else f+=fld("diV",cf?(a?"Valor a guardar (R$)":"Quanto já tem guardado (R$)"):"Valor aplicado (R$)","number",`${cf&&!a?"":"required "}step="0.01" min="${cf&&!a?0:0.01}" inputmode="decimal"${cf&&!a?' placeholder="0,00 se ainda está vazio"':""}`);
+    f+=fld("diD",cf?"Data":"Data da compra","date",`required value="${hoje}"`);
     if(!a){
-      f+=qtd?fld("diA","Preço atual (opcional)","number",'step="any" min="0" inputmode="decimal" placeholder="Igual ao de compra"'):fld("diA","Saldo atual (opcional)","number",'step="0.01" min="0" inputmode="decimal" placeholder="Igual ao aplicado"');
-      if(!qtd)f+=fld("diIx","Rentabilidade contratada (opcional)","text",'maxlength="40" placeholder="Ex.: 110% do CDI, IPCA + 6%"')+fld("diVc","Vencimento (opcional)","date","");
-      f+=fld("diCo","Corretora ou banco (opcional)","text",`maxlength="30" ${!qtd?"":'class="full"'}`);
+      if(!cf)f+=qtd?fld("diA","Preço atual (opcional)","number",'step="any" min="0" inputmode="decimal" placeholder="Igual ao de compra"'):fld("diA","Saldo atual (opcional)","number",'step="0.01" min="0" inputmode="decimal" placeholder="Igual ao aplicado"');
+      if(cf)f+=fld("diIx","Rendimento (opcional)","text",'maxlength="40" value="100% do CDI" placeholder="Ex.: 100% do CDI"');
+      else if(!qtd)f+=fld("diIx","Rentabilidade contratada (opcional)","text",'maxlength="40" placeholder="Ex.: 110% do CDI, IPCA + 6%"')+fld("diVc","Vencimento (opcional)","date","");
+      f+=fld("diCo",cf?"Banco (opcional)":"Corretora ou banco (opcional)","text",`maxlength="30" ${!qtd&&!cf?"":'class="full"'}`);
     }
     f+=`<label class="full" style="display:flex;gap:10px;align-items:center;color:var(--ink);font-weight:600"><input id="diCx" type="checkbox" style="width:22px;height:22px;min-height:0;margin:0;accent-color:var(--brand)">Descontar do saldo do mês (dinheiro novo saindo da conta)</label>`;
   }else if(act.k==="vender"){
-    const p=iPos(a);$("diT").textContent=(qtd?"Vender ":"Resgatar de ")+a.nome;
+    const p=iPos(a);$("diT").textContent=(qtd?"Vender ":act.cl==="cf"?"Retirar do ":"Resgatar de ")+a.nome;
     f+=qtd?fld("diQ",`Quantidade (você tem ${qf(p.q)})`,"number",`required step="any" min="0" max="${p.q}" inputmode="decimal"`)+fld("diP","Preço de venda (por unidade)","number",`required step="any" min="0" inputmode="decimal" value="${r2(p.preco)}"`):fld("diV",`Valor do resgate (saldo ${brl(p.atual)})`,"number",`required step="0.01" min="0.01" max="${r2(p.atual)}" inputmode="decimal"`);
     f+=fld("diD","Data","date",`required value="${hoje}"`);
     f+=`<label class="full" style="display:flex;gap:10px;align-items:center;color:var(--ink);font-weight:600"><input id="diCx" type="checkbox" style="width:22px;height:22px;min-height:0;margin:0;accent-color:var(--brand)">Somar o valor recebido ao saldo do mês</label>`;
@@ -1449,12 +1455,14 @@ $("fi").onsubmit=e=>{e.preventDefault();const A=diAct;if(!A)return;const c=iCl(A
       if(!a){a={id:uid(),cl:A.cl,nome:qtd?nome.toUpperCase():nome,ops:[],atual:null,idx:$("diIx")?$("diIx").value.trim():"",venc:$("diVc")?$("diVc").value:"",corr:$("diCo")?$("diCo").value.trim():""};inv.ativos.push(a)}
       const at=num("diA");if(at>=0&&!isNaN(at))a.atual=null,a._at=at;}
     const op=qtd?{id:uid(),t:"c",d,q:num("diQ"),p:num("diP")}:{id:uid(),t:"a",d,v:r2(num("diV"))};
-    if(qtd&&!(op.q>0&&op.p>=0))return;if(!qtd&&!(op.v>0))return;
-    if(!qtd&&a.atual!=null)a.atual=r2(a.atual+op.v);
-    a.ops.push(op);
+    if(qtd&&!(op.q>0&&op.p>=0))return;
+    const vazio=A.cl==="cf"&&!A.a&&!(op.v>0);
+    if(!qtd&&!(op.v>0)&&!vazio)return;
+    if(!vazio){if(!qtd&&a.atual!=null)a.atual=r2(a.atual+op.v);
+    a.ops.push(op);}
     if(a._at!=null){a.atual=a._at;delete a._at}
     const total=qtd?r2(op.q*op.p):op.v;
-    if(cx&&total>0)tx.push({id:uid(),tipo:"meta",inv:a.id,invOp:op.id,desc:"Investimento: "+a.nome,val:total,data:d,cat:"Investimentos"});
+    if(cx&&total>0)tx.push({id:uid(),tipo:"meta",inv:a.id,invOp:op.id,desc:(A.cl==="cf"?"Cofrinho: ":"Investimento: ")+a.nome,val:total,data:d,cat:"Investimentos"});
     iSel=A.cl;iOpen.add(a.id);
   }else if(A.k==="vender"){
     const a=A.a,p=iPos(a);let rec=0;
@@ -1463,7 +1471,11 @@ $("fi").onsubmit=e=>{e.preventDefault();const A=diAct;if(!A)return;const c=iCl(A
   }else if(A.k==="preco"){const v=num("diA");if(!(v>=0))return;A.a.atual=v;A.a.atualEm=hoje;if(ixParse(A.a)&&window.VX_IDX)A.a.auto=false,A.a.autoIx=false}
   autoRendAll();snapInv();save();$("di").close();render();toast("Investimento atualizado");
 };
-$("iList").onclick=e=>{const b=e.target.closest("button[data-a]");if(!b)return;const a=inv.ativos.find(x=>x.id==b.dataset.id);if(!a)return;const k=b.dataset.a;
+$("iList").onclick=e=>{const b=e.target.closest("button[data-a]");if(!b)return;
+  if(b.dataset.a==="cfnovo"||b.dataset.a==="cfoff"){const n=COFRES_PADRAO.find(x=>x===b.dataset.n);if(!n)return;
+    if(b.dataset.a==="cfoff"){inv.cofresOff=[...(inv.cofresOff||[]),n];save();renderInv();toast(`${n} removido`);return}
+    const a={id:uid(),cl:"cf",nome:n,ops:[],atual:null,idx:"100% do CDI",venc:"",corr:""};inv.ativos.push(a);save();renderInv();openDi({k:"mais",cl:"cf",a});return}
+  const a=inv.ativos.find(x=>x.id==b.dataset.id);if(!a)return;const k=b.dataset.a;
   if(k==="auto"){delete a.auto;autoRendAll();save();render();toast("Saldo atualizado pelo índice");return}
   if(k==="ops"){iOpen.has(a.id)?iOpen.delete(a.id):iOpen.add(a.id);renderInv();return}
   if(k==="del")return destr(()=>{inv.ativos=inv.ativos.filter(x=>x!==a);tx=tx.filter(t=>t.inv!==a.id);snapInv()},`${a.nome} excluído`);
@@ -1492,22 +1504,23 @@ function renderInv(){
   $("iBar").innerHTML=porCl.filter(x=>x.atual>0).map(x=>`<span style="width:${x.atual/tt*100}%;background:${x.c.cor}" title="${x.c.nome}"></span>`).join("");
   $("iLeg").innerHTML=porCl.map(x=>`<div class="srow"><i class="dot" style="background:${x.c.cor}"></i><span>${x.c.nome}</span><b>${brl(x.atual)}</b><small class="mut" style="width:44px;text-align:right">${T.atual?pct2(x.atual/tt):""}</small></div>`).join("");
   const novo=a=>a.ops.some(o=>diasEntre(o.d,hoje)<=7&&diasEntre(o.d,hoje)>=0);
-  $("iCards").innerHTML=porCl.map(x=>`<button class="icard" data-cl="${x.c.id}" type="button"><h3>${x.c.nome}</h3><div><small>Produtos</small><b>${x.n}</b>${x.n?`<small style="margin-top:4px">${brl(x.atual)} · ${sinal(x.atual-x.inv,pct2(Math.abs(x.inv?(x.atual-x.inv)/x.inv:0)))}</small>`:""}</div>${inv.ativos.some(a=>a.cl===x.c.id&&novo(a))?`<span class="rib">Novo</span>`:""}</button>`).join("");
+  $("iCards").innerHTML=porCl.map(x=>`<button class="icard" data-cl="${x.c.id}" type="button"><h3>${x.c.nome}</h3><div><small>${x.c.id==="cf"?"Cofres":"Produtos"}</small><b>${x.c.id==="cf"?inv.ativos.filter(a=>a.cl==="cf").length+cofresSugeridos().length:x.n}</b>${x.n?`<small style="margin-top:4px">${brl(x.atual)} · ${sinal(x.atual-x.inv,pct2(Math.abs(x.inv?(x.atual-x.inv)/x.inv:0)))}</small>`:""}</div>${inv.ativos.some(a=>a.cl===x.c.id&&novo(a))?`<span class="rib">Novo</span>`:""}</button>`).join("");
   if(!iSel)return;
   // detalhe da classe
   const c=iCl(iSel),L=inv.ativos.filter(a=>a.cl===iSel).map(a=>({a,p:iPos(a)})).sort((x,z)=>z.p.atual-x.p.atual),CT=iTot(L.map(x=>x.a)),qtd=c.modo==="qtd";
-  $("iDetT").textContent=c.nome;$("iAdd").textContent=qtd?"+ Adicionar ativo":"+ Adicionar aplicação";
-  $("iDetK").innerHTML=`<div class="kcard hero"><div class="kh"><span>${c.nome}</span></div><b>${brl(CT.atual)}</b><small>${CT.n} ${CT.n===1?"produto":"produtos"}</small></div>
+  const cf=iSel==="cf";
+  $("iDetT").textContent=c.nome;$("iAdd").textContent=qtd?"+ Adicionar ativo":cf?"+ Criar cofrinho":"+ Adicionar aplicação";
+  $("iDetK").innerHTML=`<div class="kcard hero"><div class="kh"><span>${c.nome}</span></div><b>${brl(CT.atual)}</b><small>${cf?`${L.length+cofresSugeridos().length} cofrinhos`:`${CT.n} ${CT.n===1?"produto":"produtos"}`}</small></div>
     <div class="kcard"><div class="kh"><span>Valor investido</span></div><b>${brl(CT.inv)}</b><small>${T.atual?pct2(CT.atual/tt)+" da carteira":""}</small></div>
     <div class="kcard"><div class="kh"><span>Resultado</span></div><b>${CT.inv?sinal(CT.atual-CT.inv,brl(Math.abs(CT.atual-CT.inv))):"—"}</b><small>${CT.inv?pct2((CT.atual-CT.inv)/CT.inv)+" sobre o investido":""}</small></div>
     <div class="kcard"><div class="kh"><span>Lucro já realizado</span></div><b>${sinal(CT.real,brl(Math.abs(CT.real)))}</b><small>Em vendas e resgates</small></div>`;
-  $("iHelp").innerHTML=qtd?`Cada compra entra com quantidade e preço por unidade; o app calcula o <b>preço médio</b>. Atualize o <b>preço atual</b> para ver quanto a posição vale hoje. Ao vender, o lucro ou prejuízo vai para "Lucro já realizado".`:`Cada aplicação entra com o valor investido. Atualize o <b>saldo atual</b> (o que aparece no app do banco ou da corretora) para ver o rendimento. Ao resgatar, o investido é reduzido na mesma proporção.`;
-  $("iList").innerHTML=L.length?L.map(({a,p})=>{
+  $("iHelp").innerHTML=cf?`Cada cofrinho é um dinheiro separado no banco para um objetivo, como a <b>reserva de emergência</b> ou os <b>proventos</b> que você recebe. Use <b>+ Guardar</b> para colocar dinheiro e <b>Retirar</b> para tirar. Com a rentabilidade (ex.: 100% do CDI), o saldo é estimado sozinho; se quiser, confira com o app do banco em <b>Atualizar saldo</b>.`:qtd?`Cada compra entra com quantidade e preço por unidade; o app calcula o <b>preço médio</b>. Atualize o <b>preço atual</b> para ver quanto a posição vale hoje. Ao vender, o lucro ou prejuízo vai para "Lucro já realizado".`:`Cada aplicação entra com o valor investido. Atualize o <b>saldo atual</b> (o que aparece no app do banco ou da corretora) para ver o rendimento. Ao resgatar, o investido é reduzido na mesma proporção.`;
+  $("iList").innerHTML=(L.map(({a,p})=>{
     const sub=qtd?`${qf(p.q)} ${p.q===1?"unidade":"unidades"} · preço médio ${brl(p.pm)} · atual ${brl(p.preco)}`:`Investido ${brl(p.inv)}${a.idx?" · "+esc(a.idx):""}${a.venc?" · vence "+dm(a.venc)+"/"+a.venc.slice(0,4):""}${a.autoIx&&a.auto!==false&&a.atualEm?" · saldo bruto estimado pelo índice até "+dm(a.atualEm):""}`;
     const ops=[...a.ops].sort((x,z)=>z.d.localeCompare(x.d));
-    return `<li class="iasset"><div class="top"><i class="dot" style="background:${c.cor}"></i><div class="nm"><b>${esc(a.nome)}</b>${a.corr?` <small style="display:inline">· ${esc(a.corr)}</small>`:""}<small>${sub}</small></div><div class="vv"><b>${brl(p.atual)}</b><small>${p.inv?sinal(p.res,`${pct2(Math.abs(p.pct))} · ${brl(Math.abs(p.res))}`):p.ativo?"":'<span class="mut">encerrado</span>'}</small></div></div>
-    <div class="iacts"><button type="button" data-a="mais" data-id="${a.id}">${qtd?"+ Comprar":"+ Aplicar"}</button><button type="button" data-a="preco" data-id="${a.id}">${qtd?"Atualizar preço":"Atualizar saldo"}</button>${!qtd&&a.auto===false&&window.VX_IDX&&ixParse(a)?`<button type="button" data-a="auto" data-id="${a.id}">Atualizar pelo índice</button>`:""}${p.ativo?`<button type="button" data-a="vender" data-id="${a.id}">${qtd?"Vender":"Resgatar"}</button>`:""}<button type="button" data-a="ops" data-id="${a.id}" aria-expanded="${iOpen.has(a.id)}">${iOpen.has(a.id)?"Ocultar":"Ver"} operações (${a.ops.length})</button><button type="button" data-a="del" data-id="${a.id}" style="color:var(--out)">Excluir</button></div>
-    ${iOpen.has(a.id)?`<ul class="iops">${ops.map(o=>`<li><div class="t" style="cursor:default"><div>${{c:"Compra",v:"Venda",a:"Aplicação",r:"Resgate"}[o.t]} · ${dm(o.d)}/${o.d.slice(0,4)}</div><small>${o.q!=null?`${qf(o.q)} × ${brl(o.p)}`:""}</small></div><span class="v ${o.t==="c"||o.t==="a"?"":"in"}">${brl(o.q!=null?o.q*o.p:o.v)}</span><button class="x" data-a="delop" data-id="${a.id}" data-op="${o.id}" aria-label="Excluir operação">×</button></li>`).join("")}</ul>`:""}</li>`}).join(""):`<li class="empty">Nenhum investimento nesta classe. Use "${qtd?"+ Adicionar ativo":"+ Adicionar aplicação"}".</li>`;
+    return `<li class="iasset"><div class="top"><i class="dot" style="background:${c.cor}"></i><div class="nm"><b>${esc(a.nome)}</b>${a.corr?` <small style="display:inline">· ${esc(a.corr)}</small>`:""}<small>${sub}</small></div><div class="vv"><b>${brl(p.atual)}</b><small>${p.inv?sinal(p.res,`${pct2(Math.abs(p.pct))} · ${brl(Math.abs(p.res))}`):p.ativo?"":`<span class="mut">${cf?"vazio":"encerrado"}</span>`}</small></div></div>
+    <div class="iacts"><button type="button" data-a="mais" data-id="${a.id}">${qtd?"+ Comprar":cf?"+ Guardar":"+ Aplicar"}</button><button type="button" data-a="preco" data-id="${a.id}">${qtd?"Atualizar preço":"Atualizar saldo"}</button>${!qtd&&a.auto===false&&window.VX_IDX&&ixParse(a)?`<button type="button" data-a="auto" data-id="${a.id}">Atualizar pelo índice</button>`:""}${p.ativo?`<button type="button" data-a="vender" data-id="${a.id}">${qtd?"Vender":cf?"Retirar":"Resgatar"}</button>`:""}<button type="button" data-a="ops" data-id="${a.id}" aria-expanded="${iOpen.has(a.id)}">${iOpen.has(a.id)?"Ocultar":"Ver"} operações (${a.ops.length})</button><button type="button" data-a="del" data-id="${a.id}" style="color:var(--out)">Excluir</button></div>
+    ${iOpen.has(a.id)?`<ul class="iops">${ops.map(o=>`<li><div class="t" style="cursor:default"><div>${(cf?{a:"Guardado",r:"Retirado"}:{c:"Compra",v:"Venda",a:"Aplicação",r:"Resgate"})[o.t]} · ${dm(o.d)}/${o.d.slice(0,4)}</div><small>${o.q!=null?`${qf(o.q)} × ${brl(o.p)}`:""}</small></div><span class="v ${o.t==="c"||o.t==="a"?"":"in"}">${brl(o.q!=null?o.q*o.p:o.v)}</span><button class="x" data-a="delop" data-id="${a.id}" data-op="${o.id}" aria-label="Excluir operação">×</button></li>`).join("")}</ul>`:""}</li>`}).join("")+(cf?cofresSugeridos().map(n=>`<li class="iasset"><div class="top"><i class="dot" style="background:${c.cor}"></i><div class="nm"><b>${esc(n)}</b><small>100% do CDI · pronto para usar</small></div><div class="vv"><b>${brl(0)}</b><small><span class="mut">vazio</span></small></div></div><div class="iacts"><button type="button" data-a="cfnovo" data-n="${esc(n)}">+ Guardar</button><button type="button" data-a="cfoff" data-n="${esc(n)}" style="color:var(--out)">Não quero este</button></div></li>`).join(""):""))||`<li class="empty">Nenhum investimento nesta classe. Use "${qtd?"+ Adicionar ativo":cf?"+ Criar cofrinho":"+ Adicionar aplicação"}".</li>`;
 }
 function drawInv(){
   const svg=$("ichart"),W=svg.clientWidth;if(!W)return;
