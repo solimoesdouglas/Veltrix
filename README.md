@@ -79,7 +79,7 @@ Na tela **Mercado > Proventos** aparecem as datas com, os pagamentos e quanto vo
 
 ## Lançar pelo Telegram
 
-Mande mensagens como "gastei 85 no mercado", "farmácia 120 no cartão Nubank", "tênis 600 em 3x no cartão", "recebi 3.500 de salário" ou "comprei 100 PETR4 a 38,50" para o bot. Ele entende a frase, escolhe a categoria (aprende com os seus lançamentos anteriores) e o lançamento entra no Veltrix quando o app abre.
+Mande mensagens como "gastei 85 no mercado", "farmácia 120 no cartão Nubank", "tênis 600 em 3x no cartão", "recebi 3.500 de salário" ou "comprei 100 PETR4 a 38,50 dia 10/12" para o bot (a data é opcional: ontem, dia 10, 10/12, 10 de dezembro, na segunda). Ele entende a frase, escolhe a categoria (aprende com os seus lançamentos anteriores) e o lançamento entra no Veltrix quando o app abre.
 
 Configuração (uma vez):
 1. No Telegram, fale com **@BotFather**, mande `/newbot`, escolha um nome e um usuário terminado em `bot`. Ele responde com um **token**.
