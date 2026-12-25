@@ -84,6 +84,39 @@
   .mk-pvres b{display:block;font-size:17px;line-height:1.35}
   .mk-pvres small{display:block;color:var(--muted);font-size:14px;margin-top:4px}
   .mk-pvh{font-size:15px;margin:18px 2px 8px;color:var(--muted);font-weight:700}
+  .pv-top{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 12px}
+  .pv-top select{width:100%;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--soft);color:var(--ink);font:inherit;font-size:15px;padding:0 12px}
+  .pv-tot{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:17px;font-weight:700;margin:4px 2px 2px}
+  .pv-tot b{color:var(--in);font-size:22px;white-space:nowrap}
+  .pv-sub{font-size:13.5px;color:var(--muted);margin:0 2px 12px;text-align:right}
+  .pv-tab{border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  .pv-h,.pv-r{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr) minmax(0,1fr) 92px;align-items:center;gap:8px;padding:10px 12px}
+  .pv-h{background:var(--soft);font-size:13px;color:var(--muted);font-weight:700}
+  .pv-h button{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:4px}.pv-h button:focus-visible{outline:2px solid var(--brand);border-radius:4px}
+  .pv-h button i{font-style:normal;opacity:.55;font-size:12px}.pv-h button.on{color:var(--ink)}.pv-h button.on i{opacity:1}
+  .pv-h>*:nth-child(2),.pv-h>*:nth-child(3),.pv-r>*:nth-child(2),.pv-r>*:nth-child(3){justify-self:end;text-align:right}
+  .pv-h>*:nth-child(4),.pv-r>*:nth-child(4){justify-self:end}
+  .pv-r{border-top:1px solid var(--line)}
+  .pv-a{display:flex;align-items:center;gap:10px;min-width:0}
+  .pv-a svg{flex:none;width:34px;height:34px;padding:6px;border-radius:10px;background:var(--soft);color:var(--muted)}
+  .pv-a b{display:block;font-size:15px}.pv-a small{display:block;font-size:12.5px;color:var(--muted)}
+  .pv-v b{display:block;color:var(--in);font-size:14.5px;white-space:nowrap}.pv-v small{display:block;font-size:12.5px;color:var(--muted)}
+  .pv-t{color:var(--in);font-weight:800;font-size:15px;white-space:nowrap}
+  .pv-s{font-size:13px;font-weight:800;padding:5px 10px;border-radius:999px;white-space:nowrap}
+  .pv-s.pg{background:var(--inSoft);color:var(--in)}.pv-s.ar{background:var(--warnSoft);color:var(--warn)}.pv-s.an{background:var(--soft);color:var(--muted);border:1px solid var(--line)}
+  .pv-mais{display:flex;justify-content:center;margin-top:12px}
+  .pv-hh{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
+  .pv-seg{display:inline-flex;background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:3px}
+  .pv-seg button{all:unset;cursor:pointer;padding:7px 16px;border-radius:9px;font-weight:700;font-size:14px;color:var(--muted)}
+  .pv-seg button.on{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.25)}
+  .pv-bars{display:flex;align-items:flex-end;gap:6px;height:170px;margin-top:14px;padding-top:18px}
+  .pv-bars div{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px}
+  .pv-bars em{font-style:normal;font-size:10.5px;color:var(--muted);white-space:nowrap}
+  .pv-bars span{display:block;width:100%;max-width:34px;border-radius:6px 6px 2px 2px;background:var(--in);min-height:2px}
+  .pv-bars span.fut{background:repeating-linear-gradient(45deg,var(--warn) 0 4px,color-mix(in srgb,var(--warn) 55%,transparent) 4px 8px)}
+  .pv-bars small{font-size:11px;color:var(--muted);font-weight:700}
+  @media (max-width:520px){.pv-h,.pv-r{grid-template-columns:minmax(0,1.3fr) minmax(0,.95fr) minmax(0,.95fr) 78px;padding:10px 8px;gap:6px}.pv-a svg{width:28px;height:28px;padding:5px}.pv-s{padding:4px 8px;font-size:12px}.pv-bars em{display:none}}
+  @media (max-width:440px){.pv-a svg{display:none}.pv-h,.pv-r{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,.95fr) 74px;gap:8px}.pv-a b{font-size:14px}.pv-v b{font-size:13.5px}.pv-t{font-size:14px}.pv-top select{font-size:14px;padding:0 8px}}
   .mk-news .mk-ic{flex:none;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font-size:20px;background:var(--soft)}
   .mk-sk{height:86px;border-radius:10px;background:linear-gradient(90deg,var(--soft),var(--line),var(--soft));background-size:200% 100%;animation:mksk 1.2s infinite linear;margin:14px 0}
   @keyframes mksk{to{background-position:-200% 0}}
@@ -484,14 +517,14 @@
   function renderProventos(){
     var box = $("mkPv"); if(!box || !pvCache) return;
     var hoje = hojeISO(), qtd = {}, cls = {};
-    ativosPv().forEach(function(a){qtd[a.s] = Number(a.q) || 0; cls[a.s] = a.cl});
+    var opsDe = {};
+    ativosPv().forEach(function(a){qtd[a.s] = Number(a.q) || 0; cls[a.s] = a.cl; opsDe[a.s] = Array.isArray(a.ops) ? a.ops : null});
     var todos = [];
     Object.keys(pvCache.d || {}).forEach(function(s){(pvCache.d[s] || []).forEach(function(p){
       if(!p || typeof p.v !== "number" || !/^\d{4}-\d{2}-\d{2}$/.test(String(p.ed))) return;
-      todos.push({s: s, tipo: String(p.tipo || "Provento"), ed: p.ed, pd: /^\d{4}-\d{2}-\d{2}$/.test(String(p.pd)) ? p.pd : "", v: p.v, q: qtd[s] || 0, un: cls[s] === "fii" ? "cota" : "ação"});
+      todos.push({s: s, cl: cls[s] || "ac", tipo: String(p.tipo || "Provento"), ed: p.ed, pd: /^\d{4}-\d{2}-\d{2}$/.test(String(p.pd)) ? p.pd : "", v: p.v, q: qtdEm(opsDe[s], p.ed, qtd[s] || 0), qHoje: qtd[s] || 0, un: cls[s] === "fii" ? "cota" : "ação"});
     })});
     var futuros = todos.filter(function(p){return (p.pd || p.ed) >= hoje}).sort(function(a, b){return (a.pd || "9999").localeCompare(b.pd || "9999") || a.ed.localeCompare(b.ed)});
-    var pagos = todos.filter(function(p){return p.pd && p.pd < hoje}).sort(function(a, b){return b.pd.localeCompare(a.pd)}).slice(0, 12);
     var h = '';
     var ativos = ativosPv();
     if(!ativos.length){
@@ -507,16 +540,92 @@
       var n = Object.keys(nAtivos).length;
       h += '<div class="mk-pvres"><b>'+(pagaHoje.length ? "💰 "+esc(nomesPv(pagaHoje))+" "+(pagaHoje.length>1?"pagam":"paga")+" hoje" : n ? "💰 "+n+" "+(n>1?"ativos da carteira estão":"ativo da carteira está")+" com pagamento programado nos próximos 30 dias" : "Nenhum pagamento programado nos próximos 30 dias")+'</b>'+
         '<small>'+(total > 0 ? "Você deve receber cerca de "+brl(total)+" (valor bruto, com a quantidade de hoje)."+(comHoje.length?" ":"") : "")+(comHoje.length ? "Hoje é a data com de "+esc(nomesPv(comHoje))+"." : "")+(!total && !comHoje.length ? "Assim que uma empresa ou fundo da sua carteira anunciar, aparece aqui e chega no celular." : "")+'</small></div>';
-      h += '<div class="mk-pvh">Próximos</div>';
-      h += futuros.length ? '<ul class="mk-news">'+futuros.map(itemPv).join("")+'</ul>' : '<p class="mut" style="font-size:14px;margin:0 2px">Nenhum provento anunciado para os seus ativos ainda.</p>';
-      if(pagos.length) h += '<div class="mk-pvh">Pagos recentemente</div><ul class="mk-news">'+pagos.map(itemPv).join("")+'</ul>';
+      h += meusProventos(todos, hoje);
       if(pvCache.erro && !Object.keys(pvCache.d || {}).length) h += '<p class="mk-note">Não deu para buscar os proventos agora ('+esc(pvCache.erro)+'). <button class="mk-bell" type="button" id="mkPvRetry">Tentar de novo</button></p>';
     }
     h += '<section class="panel" style="margin-top:14px"><h2>Avisos de proventos</h2><label style="display:flex;gap:12px;align-items:center;color:var(--ink);font-size:15px;cursor:pointer"><input type="checkbox" id="mkProv" style="width:22px;height:22px;accent-color:var(--brand);flex:none"'+(regras && regras.proventos===false?'':' checked')+'> Avisar no celular quando um ativo da carteira anunciar, tiver data com ou pagar proventos</label><p class="mut" style="font-size:13.5px;margin:6px 0 0">Um resumo por dia, a partir das 9h. As notificações precisam estar ligadas em Cotações e alertas.</p></section>';
     h += '<p class="mk-note">Dados do Status Invest. Valores por ação ou cota antes do imposto (JCP tem 15% de IR retido). Confirme sempre com a sua corretora.</p>';
     box.innerHTML = h;
+    ligarMeusProventos();
     var cb = $("mkProv"); if(cb) cb.onchange = function(){if(!regras) return; regras.proventos = this.checked ? true : false; salvarRegras()};
     var rt = $("mkPvRetry"); if(rt) rt.onclick = function(){carregarProventos(true)};
+  }
+  /* quantidade que a pessoa tinha no fim da data com (é ela que dá direito ao provento) */
+  function qtdEm(ops, data, padrao){
+    if(!ops) return padrao;
+    var q = 0; ops.forEach(function(o){if(o && o.d <= data){q += o.t === "v" ? -Number(o.q) : Number(o.q)}});
+    return Math.max(0, Math.round(q * 1e6) / 1e6);
+  }
+  /* ---------- Meus proventos: tabela + histórico ---------- */
+  var pvPer = "12m", pvFil = "todos", pvOrd = {k: "data", dir: -1}, pvTudo = false, pvHist = "mes";
+  var IC_FII = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M5 21V8l6-4v17M11 21V10l8 3v8M8 11v2M8 15v2M15 15v2M15 18v1"/></svg>';
+  var IC_AC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>';
+  function statusPv(p, hoje){return p.pd && p.pd <= hoje ? "pg" : p.pd ? "ar" : "an"}
+  function addDias(iso, n){var d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+  function linhasPv(todos, hoje){
+    var ini = pvPer === "30d" ? addDias(hoje, -30) : pvPer === "12m" ? addDias(hoje, -365) : pvPer === "ano" ? hoje.slice(0,4)+"-01-01" : "0000";
+    return todos.filter(function(p){var d = p.pd || p.ed; return p.q > 0 && d >= ini && (pvFil === "todos" || p.cl === pvFil)});
+  }
+  function meusProventos(todos, hoje){
+    var L = linhasPv(todos, hoje), ordS = {pg: 0, ar: 1, an: 2};
+    var pago = 0, areceber = 0; L.forEach(function(p){var st = statusPv(p, hoje); if(st === "pg") pago += p.v * p.q; else areceber += p.v * p.q});
+    var k = pvOrd.k, dir = pvOrd.dir;
+    L.sort(function(a, b){
+      var x = k === "ativo" ? a.s.localeCompare(b.s) : k === "valor" ? a.v - b.v : k === "total" ? a.v * a.q - b.v * b.q : k === "status" ? ordS[statusPv(a, hoje)] - ordS[statusPv(b, hoje)] : (a.pd || a.ed).localeCompare(b.pd || b.ed);
+      return x * dir || (b.pd || b.ed).localeCompare(a.pd || a.ed);
+    });
+    var cab = function(id, txt){return '<button type="button" data-pvo="'+id+'" class="'+(k === id ? "on" : "")+'" aria-label="Ordenar por '+txt.toLowerCase()+'">'+txt+' <i>'+(k === id ? (dir > 0 ? "↑" : "↓") : "⇅")+'</i></button>'};
+    var vis = pvTudo ? L : L.slice(0, 8);
+    var h = '<section class="panel" id="pvMeus"><h2 style="margin:0">Meus proventos</h2>'+
+      '<div class="pv-top"><select id="pvPer" aria-label="Período"><option value="30d">Últimos 30 dias</option><option value="12m">Últimos 12 meses</option><option value="ano">Este ano</option><option value="tudo">Últimos 2 anos</option></select>'+
+      '<select id="pvFil" aria-label="Filtro"><option value="todos">Ações e FIIs</option><option value="ac">Só ações</option><option value="fii">Só FIIs</option></select></div>'+
+      '<div class="pv-tot"><span>Total recebido:</span><b>'+esc(brl(pago))+'</b></div>'+
+      (areceber > 0 ? '<p class="pv-sub">A receber: <b style="color:var(--warn)">'+esc(brl(areceber))+'</b></p>' : '<p class="pv-sub"></p>');
+    if(!L.length) h += '<p class="mut" style="font-size:14px;margin:6px 2px">Nenhum provento neste período para os ativos que você tinha na data com.</p>';
+    else{
+      h += '<div class="pv-tab" role="table"><div class="pv-h" role="row">'+cab("ativo", "Ativo")+cab("valor", "Valor")+cab("total", "Valor total")+cab("status", "Status")+'</div>';
+      h += vis.map(function(p){var st = statusPv(p, hoje), d = p.pd || p.ed;
+        return '<div class="pv-r" role="row" title="'+esc(p.tipo)+' · data com '+esc(dmy(p.ed))+'"><div class="pv-a">'+(p.cl === "fii" ? IC_FII : IC_AC)+'<div><b>'+esc(p.s)+'</b><small>'+esc(dmy(d)+"/"+d.slice(2,4))+(p.pd ? "" : " (data com)")+'</small></div></div>'+
+          '<div class="pv-v"><b>'+esc("R$ " + p.v.toLocaleString("pt-BR", {minimumFractionDigits:2, maximumFractionDigits: p.v < 0.1 ? 4 : 2}))+'</b><small>'+esc(p.q.toLocaleString("pt-BR"))+'</small></div>'+
+          '<div class="pv-t">'+esc(brl(p.v * p.q))+'</div>'+
+          '<div><span class="pv-s '+st+'">'+(st === "pg" ? "Pago" : st === "ar" ? "A receber" : "Anunciado")+'</span></div></div>'}).join("");
+      h += '</div>';
+      if(L.length > 8) h += '<div class="pv-mais"><button class="mk-bell" type="button" id="pvTudo">'+(pvTudo ? "Mostrar menos" : "Ver todos ("+L.length+") →")+'</button></div>';
+    }
+    h += '</section>';
+    /* histórico mensal (12 meses) ou anual */
+    var H = histPv(todos, hoje), tot = H.reduce(function(t, x){return t + x.pg}, 0), mx = Math.max.apply(null, H.map(function(x){return x.pg + x.ar}).concat([0.01]));
+    h += '<section class="panel" id="pvHist"><div class="pv-hh"><h2 style="margin:0">Histórico</h2><div class="pv-seg" role="group" aria-label="Agrupar"><button type="button" data-pvh="mes" class="'+(pvHist === "mes" ? "on" : "")+'">Mensal</button><button type="button" data-pvh="ano" class="'+(pvHist === "ano" ? "on" : "")+'">Anual</button></div></div>'+
+      '<div class="pv-tot"><span>Total de proventos:</span><b>'+esc(brl(tot))+'</b></div>'+
+      '<div class="pv-bars" role="img" aria-label="Proventos recebidos por '+(pvHist === "mes" ? "mês" : "ano")+'">'+H.map(function(x){
+        return '<div title="'+esc(x.nome+": "+brl(x.pg)+(x.ar ? " + "+brl(x.ar)+" a receber" : ""))+'"><em>'+(x.pg + x.ar ? esc(curto(x.pg + x.ar)) : "")+'</em>'+(x.ar ? '<span class="fut" style="height:'+(x.ar / mx * 120)+'px"></span>' : "")+'<span style="height:'+(x.pg / mx * 120)+'px;'+(x.pg ? "" : "opacity:.25")+'"></span><small>'+esc(x.rot)+'</small></div>'}).join("")+'</div>'+
+      '<p class="mk-note">Verde: recebido. Listrado: a receber. Pela quantidade que você tinha em cada data com, antes do imposto.</p></section>';
+    return h;
+  }
+  function curto(v){return v >= 1000 ? (v/1000).toLocaleString("pt-BR", {maximumFractionDigits:1})+"k" : Math.round(v).toLocaleString("pt-BR")}
+  function histPv(todos, hoje){
+    var M = ["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"], out = [], idx = {};
+    if(pvHist === "mes"){
+      var y = +hoje.slice(0,4), m = +hoje.slice(5,7);
+      for(var i = 11; i >= 0; i--){var mm = m - i, yy = y; while(mm < 1){mm += 12; yy--} var k = yy+"-"+String(mm).padStart(2,"0"); idx[k] = out.length; out.push({k: k, rot: M[mm-1], nome: M[mm-1]+"/"+String(yy).slice(2), pg: 0, ar: 0})}
+    }else{
+      var y0 = +hoje.slice(0,4); for(var a = y0 - 1; a <= y0; a++){idx[String(a)] = out.length; out.push({k: String(a), rot: String(a), nome: String(a), pg: 0, ar: 0})}
+    }
+    todos.forEach(function(p){
+      if(!p.pd || !(p.q > 0) || (pvFil !== "todos" && p.cl !== pvFil)) return;
+      var k = pvHist === "mes" ? p.pd.slice(0,7) : p.pd.slice(0,4); if(idx[k] == null) return;
+      out[idx[k]][p.pd <= hoje ? "pg" : "ar"] += p.v * p.q;
+    });
+    return out;
+  }
+  function ligarMeusProventos(){
+    var per = $("pvPer"), fil = $("pvFil"); if(!per) return;
+    per.value = pvPer; fil.value = pvFil;
+    per.onchange = function(){pvPer = this.value; pvTudo = false; renderProventos()};
+    fil.onchange = function(){pvFil = this.value; pvTudo = false; renderProventos()};
+    document.querySelectorAll("[data-pvo]").forEach(function(b){b.onclick = function(){var k = b.dataset.pvo; pvOrd = pvOrd.k === k ? {k: k, dir: -pvOrd.dir} : {k: k, dir: k === "ativo" ? 1 : -1}; renderProventos()}});
+    document.querySelectorAll("[data-pvh]").forEach(function(b){b.onclick = function(){pvHist = b.dataset.pvh; renderProventos()}});
+    var t = $("pvTudo"); if(t) t.onclick = function(){pvTudo = !pvTudo; renderProventos()};
   }
   function nomesPv(l){var u = []; l.forEach(function(p){if(u.indexOf(p.s) < 0) u.push(p.s)}); return u.length <= 3 ? u.join(", ").replace(/, ([^,]+)$/, " e $1") : u.slice(0,2).join(", ")+" e mais "+(u.length-2)}
   function itemPv(p){

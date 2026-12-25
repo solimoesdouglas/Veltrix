@@ -382,9 +382,9 @@ async function proventosDe(db: any, s: string, cl: string): Promise<Provento[]> 
       if (achados.length) break;
     } catch (_) { /* tenta o próximo tipo */ }
   }
-  /* guarda só o que interessa: anunciados e pagos nos últimos 60 dias */
-  const corte = new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10);
-  const l = achados.filter((p) => (p.pd || p.ed) >= corte).slice(0, 20);
+  /* guarda os anunciados e o histórico dos últimos 2 anos (para "Meus proventos" e o gráfico mensal/anual) */
+  const corte = new Date(Date.now() - 2 * 366 * 864e5).toISOString().slice(0, 10);
+  const l = achados.filter((p) => (p.pd || p.ed) >= corte).slice(0, 80);
   // se a fonte não respondeu, tenta de novo em 1 hora (mantendo o que já tinha)
   const t = respondeu ? new Date().toISOString() : new Date(Date.now() - (PROV_CACHE_H - 1) * 3600e3).toISOString();
   await db.from("vx_sistema").upsert({ k, v: { t, l: respondeu ? l : (cv?.l || []) } });
@@ -440,6 +440,7 @@ export function avisosProventos(cart: PosCarteira[], provs: Record<string, Prove
   const ate = somaDias(hoje, 7);
   for (const c of cart) {
     for (const p of provs[c.s] || []) {
+      if ((p.pd || p.ed) < somaDias(hoje, -60)) continue; // histórico antigo não gera aviso
       const qCom = qtdEm(c.ops, p.ed), qHoje = qtdEm(c.ops, hoje);
       const id = `${p.s}:${p.ed}:${p.pd}:${p.v}`;
       if (p.pd === hoje) {
