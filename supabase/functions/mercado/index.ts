@@ -462,18 +462,14 @@ export function avisosProventos(cart: PosCarteira[], provs: Record<string, Prove
   }
   const lista: Aviso[] = [];
   /* pagamento: um aviso por ativo, com o valor recebido e o detalhe de cada provento */
-  const dataBR = `${hoje.slice(8, 10)}/${hoje.slice(5, 7)}/${hoje.slice(0, 4)}`;
   for (const x of pagaHoje) {
     const tipos = [...new Set(x.itens.map((i) => normTipo(i.p.tipo)))];
     const titulo = tipos.length > 1 ? `💰 Proventos recebidos de ${x.s}` : tipos[0] === "JCP" ? `💰 JCP recebido de ${x.s}` : `💰 ${tipos[0] === "Rendimento" ? "Rendimentos" : tipos[0] === "Amortização" ? "Amortização recebida" : tipos[0] === "Dividendo" ? "Dividendos" : "Proventos"}${tipos[0] === "Amortização" ? "" : " recebidos"} de ${x.s}`;
-    const q = (n: number) => `${n.toLocaleString("pt-BR")} ${n === 1 ? unid(x.cl) : unid(x.cl) === "ação" ? "ações" : "cotas"}`;
-    const det = x.itens.length === 1
-      ? `${q(x.itens[0].q)} × ${porUn(x.itens[0].p.v)}`
-      : x.itens.map((i) => `${tipoTxt(normTipo(i.p.tipo))} ${brl(i.p.v * i.q)} (${q(i.q)} × ${porUn(i.p.v)})`).join(" + ");
+    const det = x.itens.length > 1 ? `: ${x.itens.map((i) => `${tipoTxt(normTipo(i.p.tipo))} ${brl(i.p.v * i.q)}`).join(" + ")}` : "";
     const jcp = x.itens.some((i) => normTipo(i.p.tipo) === "JCP");
     lista.push({
       titulo,
-      texto: `Você recebeu ${brl(x.total)} de ${x.s} no dia ${dataBR}: ${det}.${jcp ? " Valor bruto: o JCP tem 15% de IR descontado na fonte." : ""}`,
+      texto: `Você recebeu ${brl(x.total)} de ${x.s}${det}.${jcp ? " Valor bruto, antes do IR do JCP." : ""}`,
       tag: `vx-prov-pg-${x.s}-${hoje}`, url: "./?aba=proventos#mercado", s: x.s, data: new Date().toISOString(),
     });
   }
