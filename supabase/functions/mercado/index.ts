@@ -334,10 +334,71 @@ export function lembretesContas(rows: { k: string; v: unknown }[], hoje: string,
 }
 
 /* ---------------- proventos (dividendos, JCP e rendimentos da carteira) ---------------- */
-export type Provento = { s: string; tipo: string; ed: string; pd: string; v: number };
+export type Provento = { s: string; tipo: string; ed: string; pd: string; v: number; moeda?: "USD" };
 type Op = { t?: string; q?: number; d?: string };
 export type PosCarteira = { s: string; cl: string; ops: Op[] };
 const TICKER_B3 = /^[A-Z]{4}\d{1,2}[A-Z]?$/;
+/* ações dos EUA chegam como "AAPL.US" (código + .US) */
+const TICKER_US = /^[A-Z]{1,5}(-[A-Z])?\.US$/;
+const semUS = (s: string) => s.replace(/\.US$/, "");
+/* data "11/13/2025" (formato americano) → "2025-11-13" */
+function isoUS(x: unknown): string {
+  const m = String(x ?? "").trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  return m ? `${m[3]}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}` : "";
+}
+/* Nasdaq: { data: { dividends: { rows: [{ exOrEffDate, paymentDate, amount: "$0.26", type: "Cash" }] } } } */
+export function parseDividendosUS(s: string, data: unknown): Provento[] {
+  // deno-lint-ignore no-explicit-any
+  const rows: any[] = (data as any)?.data?.dividends?.rows || [];
+  const out: Provento[] = [], vistos = new Set<string>();
+  for (const r of Array.isArray(rows) ? rows : []) {
+    const ed = isoUS(r?.exOrEffDate), pd = isoUS(r?.paymentDate), v = parseFloat(String(r?.amount ?? "").replace(/[$,\s]/g, ""));
+    if (!ed || !Number.isFinite(v) || v <= 0) continue;
+    const k = `${ed}|${pd}|${v}`; if (vistos.has(k)) continue; vistos.add(k);
+    out.push({ s, tipo: /special/i.test(String(r?.type || "")) ? "Dividendo especial" : "Dividendo", ed, pd, v, moeda: "USD" });
+  }
+  return out.sort((a, b) => (b.pd || b.ed).localeCompare(a.pd || a.ed));
+}
+/* Yahoo (reserva, sem data de pagamento): chart?events=div → { events: { dividends: { "ts": { amount, date } } } } */
+export function parseDividendosYahoo(s: string, data: unknown): Provento[] {
+  // deno-lint-ignore no-explicit-any
+  const ev = (data as any)?.chart?.result?.[0]?.events?.dividends || {};
+  return Object.values(ev as Record<string, { amount?: number; date?: number }>)
+    .filter((d) => typeof d?.amount === "number" && d.amount > 0 && typeof d?.date === "number")
+    .map((d) => ({ s, tipo: "Dividendo", ed: new Date((d.date as number) * 1000).toISOString().slice(0, 10), pd: "", v: d.amount as number, moeda: "USD" as const }))
+    .sort((a, b) => b.ed.localeCompare(a.ed));
+}
+// deno-lint-ignore no-explicit-any
+async function dividendosUS(db: any, s: string): Promise<Provento[]> {
+  const k = `prov:${s}`, t0 = semUS(s);
+  const c = await db.from("vx_sistema").select("v").eq("k", k).maybeSingle();
+  const cv = c.data?.v as { t?: string; l?: Provento[] } | undefined;
+  if (cv?.t && Date.now() - Date.parse(cv.t) < PROV_CACHE_H * 3600e3 && Array.isArray(cv.l)) return cv.l;
+  let achados: Provento[] = [], respondeu = false;
+  for (const ac of ["stocks", "etf"]) {
+    try {
+      const r = await fetch(`https://api.nasdaq.com/api/quote/${encodeURIComponent(t0)}/dividends?assetclass=${ac}`, {
+        headers: { "User-Agent": UA, Accept: "application/json, text/plain, */*", Origin: "https://www.nasdaq.com", Referer: "https://www.nasdaq.com/" },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!r.ok) continue;
+      respondeu = true;
+      achados = parseDividendosUS(s, await r.json().catch(() => null));
+      if (achados.length) break;
+    } catch (_) { /* tenta a próxima */ }
+  }
+  if (!achados.length) {
+    try {
+      const r = await buscar(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(t0)}?range=2y&interval=1mo&events=div`, 8000);
+      if (r.ok) { respondeu = true; achados = parseDividendosYahoo(s, await r.json().catch(() => null)); }
+    } catch (_) { /* fica com o que tinha */ }
+  }
+  const corte = new Date(Date.now() - 2 * 366 * 864e5).toISOString().slice(0, 10);
+  const l = achados.filter((p) => (p.pd || p.ed) >= corte).slice(0, 40);
+  const t = respondeu ? new Date().toISOString() : new Date(Date.now() - (PROV_CACHE_H - 1) * 3600e3).toISOString();
+  await db.from("vx_sistema").upsert({ k, v: { t, l: respondeu ? l : (cv?.l || []) } });
+  return respondeu ? l : (cv?.l || []);
+}
 function isoData(x: unknown): string {
   const t = String(x ?? "").trim();
   const m = t.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
@@ -394,10 +455,10 @@ async function proventosDe(db: any, s: string, cl: string): Promise<Provento[]> 
 }
 export async function proventosVarios(db: unknown, lista: { s: string; cl: string }[]): Promise<Record<string, Provento[]>> {
   const out: Record<string, Provento[]> = {};
-  const unicos = [...new Map(lista.filter((a) => TICKER_B3.test(a.s)).map((a) => [a.s, a])).values()].slice(0, 40);
+  const unicos = [...new Map(lista.filter((a) => TICKER_B3.test(a.s) || TICKER_US.test(a.s)).map((a) => [a.s, a])).values()].slice(0, 40);
   for (let i = 0; i < unicos.length; i += 4) {
     await Promise.all(unicos.slice(i, i + 4).map(async (a) => {
-      try { out[a.s] = await proventosDe(db, a.s, a.cl); } catch (e) { console.warn("proventos", a.s, e); out[a.s] = []; }
+      try { out[a.s] = TICKER_US.test(a.s) ? await dividendosUS(db, a.s) : await proventosDe(db, a.s, a.cl); } catch (e) { console.warn("proventos", a.s, e); out[a.s] = []; }
     }));
   }
   return out;
@@ -410,9 +471,9 @@ export function carteiraDe(rows: { k: string; v: unknown }[]): PosCarteira[] {
     const ativos = (r.v as { inv?: { ativos?: unknown } }).inv?.ativos;
     if (!Array.isArray(ativos)) continue;
     for (const a of ativos as { nome?: unknown; cl?: unknown; ops?: unknown }[]) {
-      if (!a || (a.cl !== "ac" && a.cl !== "fii") || !Array.isArray(a.ops)) continue;
-      const s = String(a.nome || "").toUpperCase().trim();
-      if (!TICKER_B3.test(s)) continue;
+      if (!a || (a.cl !== "ac" && a.cl !== "fii" && a.cl !== "us") || !Array.isArray(a.ops)) continue;
+      const s = String(a.nome || "").toUpperCase().trim() + (a.cl === "us" ? ".US" : "");
+      if (!(a.cl === "us" ? TICKER_US : TICKER_B3).test(s)) continue;
       const p = m.get(s) || { s, cl: String(a.cl), ops: [] };
       p.ops.push(...(a.ops as Op[]).filter((o) => o && typeof o === "object"));
       m.set(s, p);
@@ -434,11 +495,13 @@ const EXTENSO = ["Nenhum", "Um", "Dois", "Três", "Quatro", "Cinco", "Seis", "Se
 const porExtenso = (n: number) => EXTENSO[n] || String(n);
 const unid = (cl: string) => cl === "fii" ? "cota" : "ação";
 const tipoTxt = (t: string) => /^[A-Z]{2,}$/.test(t) ? t : t.toLowerCase();
+const usdTxt = (v: number) => "US$ " + v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const valUn = (p: Provento) => p.moeda === "USD" ? "US$ " + p.v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 4 }) + " (bruto)" : porUn(p.v);
 const porUn = (v: number) => "R$ " + v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 6 });
 /* um aviso por dia, no estilo do mercado: quem paga hoje, data com de hoje, anúncios novos e o que vem pela frente */
-export function avisosProventos(cart: PosCarteira[], provs: Record<string, Provento[]>, hoje: string, enviados: Record<string, string>): { lista: Aviso[]; marcar: Record<string, string> } {
+export function avisosProventos(cart: PosCarteira[], provs: Record<string, Provento[]>, hoje: string, enviados: Record<string, string>, fx = 0): { lista: Aviso[]; marcar: Record<string, string> } {
   const marcar: Record<string, string> = {};
-  const pagaHoje: { s: string; cl: string; itens: { p: Provento; q: number }[]; total: number }[] = [], comHoje: { p: Provento; cl: string }[] = [], novos: { p: Provento; cl: string }[] = [], proximos: Provento[] = [];
+  const pagaHoje: { s: string; cl: string; itens: { p: Provento; q: number }[]; total: number; usd: number }[] = [], comHoje: { p: Provento; cl: string }[] = [], novos: { p: Provento; cl: string }[] = [], proximos: Provento[] = [];
   const ate = somaDias(hoje, 7);
   for (const c of cart) {
     for (const p of provs[c.s] || []) {
@@ -448,8 +511,10 @@ export function avisosProventos(cart: PosCarteira[], provs: Record<string, Prove
       if (p.pd === hoje) {
         if (qCom > 0 && !enviados[`prov:pg:${id}`]) {
           let ja = pagaHoje.find((x) => x.s === p.s);
-          if (!ja) { ja = { s: p.s, cl: c.cl, itens: [], total: 0 }; pagaHoje.push(ja); }
-          ja.itens.push({ p, q: qCom }); ja.total += p.v * qCom;
+          if (!ja) { ja = { s: p.s, cl: c.cl, itens: [], total: 0, usd: 0 }; pagaHoje.push(ja); }
+          ja.itens.push({ p, q: qCom });
+          /* EUA: retêm 30% de imposto na fonte; o valor que chega é o líquido, em dólar */
+          if (p.moeda === "USD") { const liq = p.v * qCom * 0.7; ja.usd += liq; ja.total += liq * (fx || 0); } else ja.total += p.v * qCom;
           marcar[`prov:pg:${id}`] = hoje;
         }
       } else if (p.ed === hoje) {
@@ -465,29 +530,31 @@ export function avisosProventos(cart: PosCarteira[], provs: Record<string, Prove
   const lista: Aviso[] = [];
   /* pagamento: um aviso por ativo, com o valor recebido e o detalhe de cada provento */
   for (const x of pagaHoje) {
-    const tipos = [...new Set(x.itens.map((i) => normTipo(i.p.tipo)))];
-    const titulo = tipos.length > 1 ? `💰 Proventos recebidos de ${x.s}` : tipos[0] === "JCP" ? `💰 JCP recebido de ${x.s}` : `💰 ${tipos[0] === "Rendimento" ? "Rendimentos" : tipos[0] === "Amortização" ? "Amortização recebida" : tipos[0] === "Dividendo" ? "Dividendos" : "Proventos"}${tipos[0] === "Amortização" ? "" : " recebidos"} de ${x.s}`;
+    const tipos = [...new Set(x.itens.map((i) => normTipo(i.p.tipo)))], nome = semUS(x.s);
+    const titulo = tipos.length > 1 ? `💰 Proventos recebidos de ${nome}` : tipos[0] === "JCP" ? `💰 JCP recebido de ${nome}` : `💰 ${tipos[0] === "Rendimento" ? "Rendimentos" : tipos[0] === "Amortização" ? "Amortização recebida" : tipos[0] === "Dividendo" ? "Dividendos" : "Proventos"}${tipos[0] === "Amortização" ? "" : " recebidos"} de ${nome}`;
     const det = x.itens.length > 1 ? `: ${x.itens.map((i) => `${tipoTxt(normTipo(i.p.tipo))} ${brl(i.p.v * i.q)}`).join(" + ")}` : "";
     const jcp = x.itens.some((i) => normTipo(i.p.tipo) === "JCP");
     lista.push({
       titulo,
-      texto: `Você recebeu ${brl(x.total)} de ${x.s}${det}.${jcp ? " Valor bruto, antes do IR do JCP." : ""}`,
+      texto: x.usd > 0
+        ? `Você recebeu ${usdTxt(x.usd)} de ${nome}${fx ? ` (≈ ${brl(x.total)})` : ""}, já descontado o imposto de 30% dos EUA.`
+        : `Você recebeu ${brl(x.total)} de ${nome}${det}.${jcp ? " Valor bruto, antes do IR do JCP." : ""}`,
       tag: `vx-prov-pg-${x.s}-${hoje}`, url: "./?aba=proventos#mercado", s: x.s, data: new Date().toISOString(),
     });
   }
   if (!comHoje.length && !novos.length) return { lista, marcar };
   /* anúncios e data com: um aviso só, com o resumo */
-  const nomes = (l: { p: Provento }[]) => l.length <= 3 ? l.map((x) => x.p.s).join(", ").replace(/, ([^,]+)$/, " e $1") : `${l.slice(0, 2).map((x) => x.p.s).join(", ")} e mais ${l.length - 2}`;
+  const nomes = (l: { p: Provento }[]) => l.length <= 3 ? l.map((x) => semUS(x.p.s)).join(", ").replace(/, ([^,]+)$/, " e $1") : `${l.slice(0, 2).map((x) => semUS(x.p.s)).join(", ")} e mais ${l.length - 2}`;
   let titulo: string;
   const partes: string[] = [];
   if (novos.length) {
     const n = novos[0];
-    titulo = novos.length === 1 ? `📢 ${n.p.s} anunciou ${tipoTxt(n.p.tipo)}` : `📢 ${novos.length} ativos da carteira anunciaram proventos`;
-    if (novos.length === 1) partes.push(`${porUn(n.p.v)} por ${unid(n.cl)}, data com ${dm(n.p.ed)}${n.p.pd ? `, pagamento ${dm(n.p.pd)}` : ""}.`);
+    titulo = novos.length === 1 ? `📢 ${semUS(n.p.s)} anunciou ${tipoTxt(n.p.tipo)}` : `📢 ${novos.length} ativos da carteira anunciaram proventos`;
+    if (novos.length === 1) partes.push(`${valUn(n.p)} por ${unid(n.cl)}, data com ${dm(n.p.ed)}${n.p.pd ? `, pagamento ${dm(n.p.pd)}` : ""}.`);
     else partes.push(`${nomes(novos)}, com data com a partir de ${dm(novos.map((x) => x.p.ed).sort()[0])}.`);
   } else titulo = `📅 Hoje é a data com de ${nomes(comHoje)}`;
   if (comHoje.length && novos.length) partes.push(`Data com hoje: ${nomes(comHoje)}.`);
-  else if (comHoje.length === 1) { const c = comHoje[0]; partes.push(`Quem tiver o ativo no fim do dia recebe ${porUn(c.p.v)} por ${unid(c.cl)}${c.p.pd ? ` em ${dm(c.p.pd)}` : ""}.`); }
+  else if (comHoje.length === 1) { const c = comHoje[0]; partes.push(`Quem tiver o ativo no fim do dia recebe ${valUn(c.p)} por ${unid(c.cl)}${c.p.pd ? ` em ${dm(c.p.pd)}` : ""}.`); }
   else if (comHoje.length) partes.push(`Quem tiver os ativos no fim do dia tem direito aos proventos.`);
   if (proximos.length) {
     const ult = proximos.map((p) => p.pd).sort().pop() as string;
@@ -546,7 +613,8 @@ async function verificar(req: Request) {
       else {
         const cart = carteiraDe(kv.data || []);
         const provs = cart.length ? await proventosVarios(db, cart) : {};
-        const pv = avisosProventos(cart, provs, hoje, enviados);
+        const fxUS = cart.some((c) => c.cl === "us") ? (await cotacao("DOLAR").catch(() => null))?.preco || 0 : 0;
+        const pv = avisosProventos(cart, provs, hoje, enviados, fxUS);
         lista.push(...pv.lista); Object.assign(marcar, pv.marcar);
         marcar["prov:dia"] = hoje;
       }

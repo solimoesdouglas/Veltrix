@@ -232,7 +232,7 @@
   var MK = [["IBOV","Ibovespa"],["DOLAR","Dólar"],["BTC","Bitcoin"]];
   var PADRAO = {IBOV:2, DOLAR:1, BTC:5};
   var aba = "noticias", cat = "ultimas", cacheN = {}, cot = {}, cotHora = 0;
-  var ativosCarteira = [], aplicarPrecos = null;
+  var ativosCarteira = [], ativosUS = [], aplicarPrecos = null;
   var regras = null, historico = [], regrasErro = "", saveT = 0;
 
   function dataCurta(iso){
@@ -493,7 +493,9 @@
   function hojeISO(){var d = new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
   function dmy(iso){return iso ? iso.slice(8,10)+"/"+iso.slice(5,7) : ""}
   function porUn(v){return "R$ " + Number(v).toLocaleString("pt-BR", {minimumFractionDigits:2, maximumFractionDigits:6})}
-  function ativosPv(){return ativosCarteira.filter(function(a){return (a.cl==="ac"||a.cl==="fii") && /^[A-Z]{4}\d{1,2}[A-Z]?$/.test(a.s)})}
+  function ativosPv(){return ativosCarteira.filter(function(a){return (a.cl==="ac"||a.cl==="fii") && /^[A-Z]{4}\d{1,2}[A-Z]?$/.test(a.s)}).concat(ativosUS)}
+  /* valor em reais de um provento: EUA = líquido (30% retidos lá) convertido pelo dólar de hoje */
+  function valPv(p){return p.usd ? p.v * p.q * 0.7 * (p.fx || 0) : p.v * p.q}
   async function carregarProventos(forcar){
     var box = $("mkPv"); if(!box) return;
     var lista = ativosPv();
@@ -518,11 +520,12 @@
     var box = $("mkPv"); if(!box || !pvCache) return;
     var hoje = hojeISO(), qtd = {}, cls = {};
     var opsDe = {};
-    ativosPv().forEach(function(a){qtd[a.s] = Number(a.q) || 0; cls[a.s] = a.cl; opsDe[a.s] = Array.isArray(a.ops) ? a.ops : null});
+    var fxDe = {};
+    ativosPv().forEach(function(a){qtd[a.s] = Number(a.q) || 0; cls[a.s] = a.cl; opsDe[a.s] = Array.isArray(a.ops) ? a.ops : null; fxDe[a.s] = Number(a.fx) || 0});
     var todos = [];
     Object.keys(pvCache.d || {}).forEach(function(s){(pvCache.d[s] || []).forEach(function(p){
       if(!p || typeof p.v !== "number" || !/^\d{4}-\d{2}-\d{2}$/.test(String(p.ed))) return;
-      todos.push({s: s, cl: cls[s] || "ac", tipo: String(p.tipo || "Provento"), ed: p.ed, pd: /^\d{4}-\d{2}-\d{2}$/.test(String(p.pd)) ? p.pd : "", v: p.v, q: qtdEm(opsDe[s], p.ed, qtd[s] || 0), qHoje: qtd[s] || 0, un: cls[s] === "fii" ? "cota" : "ação"});
+      todos.push({s: s.replace(/\.US$/, ""), usd: p.moeda === "USD" || /\.US$/.test(s), fx: fxDe[s] || 0, cl: cls[s] || "ac", tipo: String(p.tipo || "Provento"), ed: p.ed, pd: /^\d{4}-\d{2}-\d{2}$/.test(String(p.pd)) ? p.pd : "", v: p.v, q: qtdEm(opsDe[s], p.ed, qtd[s] || 0), qHoje: qtd[s] || 0, un: cls[s] === "fii" ? "cota" : "ação"});
     })});
     var futuros = todos.filter(function(p){return (p.pd || p.ed) >= hoje}).sort(function(a, b){return (a.pd || "9999").localeCompare(b.pd || "9999") || a.ed.localeCompare(b.ed)});
     var h = '';
@@ -533,7 +536,7 @@
       var fim = new Date(); fim.setDate(fim.getDate() + 30);
       var fimISO = fim.getFullYear()+"-"+String(fim.getMonth()+1).padStart(2,"0")+"-"+String(fim.getDate()).padStart(2,"0");
       var mes = futuros.filter(function(p){return p.pd && p.pd <= fimISO});
-      var total = mes.reduce(function(t, p){return t + p.v * p.q}, 0);
+      var total = mes.reduce(function(t, p){return t + valPv(p)}, 0);
       var comHoje = futuros.filter(function(p){return p.ed === hoje});
       var pagaHoje = futuros.filter(function(p){return p.pd === hoje});
       var nAtivos = {}; mes.forEach(function(p){nAtivos[p.s] = 1});
@@ -560,6 +563,7 @@
   var pvPer = "12m", pvFil = "todos", pvOrd = {k: "data", dir: -1}, pvTudo = false, pvHist = "mes";
   var IC_FII = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M5 21V8l6-4v17M11 21V10l8 3v8M8 11v2M8 15v2M15 15v2M15 18v1"/></svg>';
   var IC_AC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>';
+  var IC_US = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>';
   function statusPv(p, hoje){return p.pd && p.pd <= hoje ? "pg" : p.pd ? "ar" : "an"}
   function addDias(iso, n){var d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
   function linhasPv(todos, hoje){
@@ -568,26 +572,26 @@
   }
   function meusProventos(todos, hoje){
     var L = linhasPv(todos, hoje), ordS = {pg: 0, ar: 1, an: 2};
-    var pago = 0, areceber = 0; L.forEach(function(p){var st = statusPv(p, hoje); if(st === "pg") pago += p.v * p.q; else areceber += p.v * p.q});
+    var pago = 0, areceber = 0; L.forEach(function(p){var st = statusPv(p, hoje); if(st === "pg") pago += valPv(p); else areceber += valPv(p)});
     var k = pvOrd.k, dir = pvOrd.dir;
     L.sort(function(a, b){
-      var x = k === "ativo" ? a.s.localeCompare(b.s) : k === "valor" ? a.v - b.v : k === "total" ? a.v * a.q - b.v * b.q : k === "status" ? ordS[statusPv(a, hoje)] - ordS[statusPv(b, hoje)] : (a.pd || a.ed).localeCompare(b.pd || b.ed);
+      var x = k === "ativo" ? a.s.localeCompare(b.s) : k === "valor" ? a.v - b.v : k === "total" ? valPv(a) - valPv(b) : k === "status" ? ordS[statusPv(a, hoje)] - ordS[statusPv(b, hoje)] : (a.pd || a.ed).localeCompare(b.pd || b.ed);
       return x * dir || (b.pd || b.ed).localeCompare(a.pd || a.ed);
     });
     var cab = function(id, txt){return '<button type="button" data-pvo="'+id+'" class="'+(k === id ? "on" : "")+'" aria-label="Ordenar por '+txt.toLowerCase()+'">'+txt+' <i>'+(k === id ? (dir > 0 ? "↑" : "↓") : "⇅")+'</i></button>'};
     var vis = pvTudo ? L : L.slice(0, 8);
     var h = '<section class="panel" id="pvMeus"><h2 style="margin:0">Meus proventos</h2>'+
       '<div class="pv-top"><select id="pvPer" aria-label="Período"><option value="30d">Últimos 30 dias</option><option value="12m">Últimos 12 meses</option><option value="ano">Este ano</option><option value="tudo">Últimos 2 anos</option></select>'+
-      '<select id="pvFil" aria-label="Filtro"><option value="todos">Ações e FIIs</option><option value="ac">Só ações</option><option value="fii">Só FIIs</option></select></div>'+
+      '<select id="pvFil" aria-label="Filtro"><option value="todos">'+(ativosUS.length ? "Todos" : "Ações e FIIs")+'</option><option value="ac">Só ações</option><option value="fii">Só FIIs</option>'+(ativosUS.length ? '<option value="us">Só EUA</option>' : '')+'</select></div>'+
       '<div class="pv-tot"><span>Total recebido:</span><b>'+esc(brl(pago))+'</b></div>'+
       (areceber > 0 ? '<p class="pv-sub">A receber: <b style="color:var(--warn)">'+esc(brl(areceber))+'</b></p>' : '<p class="pv-sub"></p>');
     if(!L.length) h += '<p class="mut" style="font-size:14px;margin:6px 2px">Nenhum provento neste período para os ativos que você tinha na data com.</p>';
     else{
       h += '<div class="pv-tab" role="table"><div class="pv-h" role="row">'+cab("ativo", "Ativo")+cab("valor", "Valor")+cab("total", "Valor total")+cab("status", "Status")+'</div>';
       h += vis.map(function(p){var st = statusPv(p, hoje), d = p.pd || p.ed;
-        return '<div class="pv-r" role="row" title="'+esc(p.tipo)+' · data com '+esc(dmy(p.ed))+'"><div class="pv-a">'+(p.cl === "fii" ? IC_FII : IC_AC)+'<div><b>'+esc(p.s)+'</b><small>'+esc(dmy(d)+"/"+d.slice(2,4))+(p.pd ? "" : " (data com)")+'</small></div></div>'+
-          '<div class="pv-v"><b>'+esc("R$ " + p.v.toLocaleString("pt-BR", {minimumFractionDigits:2, maximumFractionDigits: p.v < 0.1 ? 4 : 2}))+'</b><small>'+esc(p.q.toLocaleString("pt-BR"))+'</small></div>'+
-          '<div class="pv-t">'+esc(brl(p.v * p.q))+'</div>'+
+        return '<div class="pv-r" role="row" title="'+esc(p.tipo)+' · data com '+esc(dmy(p.ed))+'"><div class="pv-a">'+(p.cl === "fii" ? IC_FII : p.usd ? IC_US : IC_AC)+'<div><b>'+esc(p.s)+'</b><small>'+esc(dmy(d)+"/"+d.slice(2,4))+(p.pd ? "" : " (data com)")+'</small></div></div>'+
+          '<div class="pv-v"><b>'+esc((p.usd ? "US$ " : "R$ ") + p.v.toLocaleString("pt-BR", {minimumFractionDigits:2, maximumFractionDigits: p.v < 0.1 ? 4 : 2}))+'</b><small>'+esc(p.q.toLocaleString("pt-BR"))+'</small></div>'+
+          '<div class="pv-t">'+esc(brl(valPv(p)))+'</div>'+
           '<div><span class="pv-s '+st+'">'+(st === "pg" ? "Pago" : st === "ar" ? "A receber" : "Anunciado")+'</span></div></div>'}).join("");
       h += '</div>';
       if(L.length > 8) h += '<div class="pv-mais"><button class="mk-bell" type="button" id="pvTudo">'+(pvTudo ? "Mostrar menos" : "Ver todos ("+L.length+") →")+'</button></div>';
@@ -599,7 +603,7 @@
       '<div class="pv-tot"><span>Total de proventos:</span><b>'+esc(brl(tot))+'</b></div>'+
       '<div class="pv-bars" role="img" aria-label="Proventos recebidos por '+(pvHist === "mes" ? "mês" : "ano")+'">'+H.map(function(x){
         return '<div title="'+esc(x.nome+": "+brl(x.pg)+(x.ar ? " + "+brl(x.ar)+" a receber" : ""))+'"><em>'+(x.pg + x.ar ? esc(curto(x.pg + x.ar)) : "")+'</em>'+(x.ar ? '<span class="fut" style="height:'+(x.ar / mx * 120)+'px"></span>' : "")+'<span style="height:'+(x.pg / mx * 120)+'px;'+(x.pg ? "" : "opacity:.25")+'"></span><small>'+esc(x.rot)+'</small></div>'}).join("")+'</div>'+
-      '<p class="mk-note">Verde: recebido. Listrado: a receber. Pela quantidade que você tinha em cada data com, antes do imposto.</p></section>';
+      '<p class="mk-note">Verde: recebido. Listrado: a receber. Pela quantidade que você tinha em cada data com, antes do imposto.'+(ativosUS.length ? ' Ações dos EUA: valor líquido (30% de imposto retido lá) convertido pelo dólar de hoje.' : '')+'</p></section>';
     return h;
   }
   function curto(v){return v >= 1000 ? (v/1000).toLocaleString("pt-BR", {maximumFractionDigits:1})+"k" : Math.round(v).toLocaleString("pt-BR")}
@@ -614,7 +618,7 @@
     todos.forEach(function(p){
       if(!p.pd || !(p.q > 0) || (pvFil !== "todos" && p.cl !== pvFil)) return;
       var k = pvHist === "mes" ? p.pd.slice(0,7) : p.pd.slice(0,4); if(idx[k] == null) return;
-      out[idx[k]][p.pd <= hoje ? "pg" : "ar"] += p.v * p.q;
+      out[idx[k]][p.pd <= hoje ? "pg" : "ar"] += valPv(p);
     });
     return out;
   }
@@ -629,7 +633,7 @@
   }
   function nomesPv(l){var u = []; l.forEach(function(p){if(u.indexOf(p.s) < 0) u.push(p.s)}); return u.length <= 3 ? u.join(", ").replace(/, ([^,]+)$/, " e $1") : u.slice(0,2).join(", ")+" e mais "+(u.length-2)}
   function itemPv(p){
-    var hoje = hojeISO(), est = p.q > 0 ? (p.pd && p.pd < hoje ? " · cerca de " : " · você recebe ~")+brl(p.v * p.q) : "";
+    var hoje = hojeISO(), est = p.q > 0 ? (p.pd && p.pd < hoje ? " · cerca de " : " · você recebe ~")+brl(valPv(p)) : "";
     var quando = p.pd === hoje ? "Paga hoje" : p.ed === hoje ? "Data com hoje" : "";
     return '<li><a href="#mercado" style="cursor:default"><span class="mk-ic" aria-hidden="true">'+(p.pd && p.pd < hoje ? "✅" : p.pd === hoje ? "💰" : "📅")+'</span><div class="mk-tx"><span class="mk-tag pv">'+esc(p.tipo)+' · '+esc(p.s)+'</span>'+
       '<div class="mk-tit">'+(quando ? esc(quando)+": " : "")+esc(porUn(p.v))+' por '+p.un+esc(est)+'</div>'+
@@ -681,6 +685,8 @@
     abrir: async function(ativos, aplicar){
       if(!raiz()) return;
       ativosCarteira = (ativos || []).filter(function(a){return a && /^[A-Z0-9]{2,12}$/.test(a.s)});
+      /* ações EUA ("AAPL.US") ficam fora dos alertas de preço, mas entram nos proventos */
+      ativosUS = (ativos || []).filter(function(a){return a && a.cl === "us" && /^[A-Z]{1,5}(-[A-Z])?\.US$/.test(a.s)});
       aplicarPrecos = aplicar || null;
       mostrarAba();
       await Promise.all([carregarRegras(), lerEstadoPush()]);
