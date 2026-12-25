@@ -108,6 +108,8 @@ const ESPECIAIS: Record<string, { y: string; nome: string; moeda?: string }> = {
 export function simbolo(s: string): { y: string; nome: string; moeda?: string } {
   s = s.toUpperCase().trim();
   if (ESPECIAIS[s]) return ESPECIAIS[s];
+  /* ações americanas: "AAPL.US", "BRK-B.US" → preço em dólar no Yahoo */
+  if (/^[A-Z]{1,5}(-[A-Z])?\.US$/.test(s)) return { y: s.slice(0, -3), nome: s.slice(0, -3), moeda: "USD" };
   if (/^[A-Z]{4}\d{1,2}F?$/.test(s)) return { y: s.replace(/F$/, "") + ".SA", nome: s };
   if (/^[A-Z0-9]{2,10}$/.test(s)) return { y: s + "-BRL", nome: s };
   return { y: s, nome: s };
@@ -157,7 +159,7 @@ async function cotacao(s: string): Promise<Cot | null> {
 export const CRIPTO = Object.keys(GECKO);
 export async function cotacaoDia(s: string, data: string): Promise<{ s: string; preco: number; data: string } | null> {
   s = s.toUpperCase().trim();
-  if (!/^[A-Z0-9]{2,12}$/.test(s) || !/^\d{4}-\d{2}-\d{2}$/.test(data)) return null;
+  if (!/^[A-Z0-9.-]{2,12}$/.test(s) || !/^\d{4}-\d{2}-\d{2}$/.test(data)) return null;
   const hoje = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
   if (data >= hoje) { const c = await cotacao(s); return c ? { s, preco: c.preco, data: hoje } : null; }
   const r = await cache(`cd:${s}:${data}`, 12 * 3600e3, async () => {
@@ -570,7 +572,7 @@ function igual(a: string, b: string): boolean { let d = 0; for (let i = 0; i < a
    aos dados quando abre (assim nada que está aberto no celular é sobrescrito). */
 export type Entrada =
   | { t: "out" | "in"; desc: string; val: number; cat: string; data: string; card?: number | string; cardNome?: string; parc?: number; id: string }
-  | { t: "inv"; op: "c" | "v"; s: string; cl: "ac" | "fii" | "cr"; q: number; p: number; data: string; id: string; auto?: boolean };
+  | { t: "inv"; op: "c" | "v"; s: string; cl: "ac" | "fii" | "cr" | "us"; q: number; p: number; data: string; id: string; auto?: boolean; fx?: number };
 export type Contexto = {
   hoje: string;
   cards: { id: number | string; nome: string; banco?: string }[];
@@ -682,6 +684,17 @@ export function entenderMensagem(texto: string, ctx: Contexto): { item?: Entrada
     const cl = (ctx.carteira[s] === "ac" || ctx.carteira[s] === "fii") ? ctx.carteira[s] as "ac" | "fii" : (/11$/.test(s) && !/^(TAEE|SANB|KLBN|BPAC|ALUP|ENGI|SAPR|ITSA|TIET|IGTI|BRBI|PPLA|RNEW|SULA|CPLE|AESB|STBP|DASA|PSSA|MDNE|GGPS|BRCR)/.test(s) ? "fii" : "ac");
     return { item: { t: "inv", op: /vend/.test(inv[1]) ? "v" : "c", s, cl, q, p, data, id } };
   }
+  /* ações americanas (preço em dólar): "comprei 2 AAPL a 190 dólares", "vendi 1 MSFT a US$ 420" */
+  const us = t.match(/\b(comprei|compra|vendi|venda)\s+([\d.,]+)\s*(?:acoes|acao|papeis|unidades)?\s*(?:de\s+|da\s+|do\s+)?([a-z]{1,5}(?:[-.][a-z])?)\b\s*(?:(a|@|cada|por|no total|total|pagando|de)\s*)?(?:us\$|u\$|\$)?\s*([\d.,]+)?\s*(?:dolares|dolar|usd|us\$)?\s*(cada|no total|total)?/);
+  if (us && (/\b(dolar|dolares|usd)\b|us\$|u\$/.test(t) || orig.includes(us[3].toUpperCase())) && !/^(de|da|do|em|no|na|um|uma|mais|reais)$/.test(us[3])) {
+    const s = us[3].toUpperCase().replace(".", "-"), q = valorBR(us[2], 8);
+    if (!(q > 0)) return { erro: "quantidade" };
+    const v = us[5] ? valorBR(us[5]) : NaN;
+    const total = /total/.test(us[6] || "") || /total/.test(us[4] || "");
+    const op = /vend/.test(us[1]) ? "v" : "c";
+    if (v > 0) return { item: { t: "inv", op, s, cl: "us", q, p: Math.round((total ? v / q : v) * 1e6) / 1e6, data, id } };
+    return { item: { t: "inv", op, s, cl: "us", q, p: 0, data, id, auto: true } };
+  }
   /* tipo */
   const ehIn = VERBOS_IN.test(t) || /^\+/.test(t) || /\b(salario|freela|reembolso|dividendos?)\b/.test(t) && !VERBOS_OUT.test(t);
   const tipo: "out" | "in" = ehIn ? "in" : "out";
@@ -735,6 +748,10 @@ export function entenderMensagem(texto: string, ctx: Contexto): { item?: Entrada
 }
 const fmtData = (iso: string, hoje: string) => iso === hoje ? "hoje" : iso === new Date(Date.parse(hoje) - 864e5).toISOString().slice(0, 10) ? "ontem" : `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 export function resumoEntrada(e: Entrada, hoje: string): string {
+  if (e.t === "inv" && e.cl === "us") {
+    const usd = (v: number) => "US$ " + v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+    return `${e.op === "c" ? "📈 Compra" : "📉 Venda"}: ${e.q.toLocaleString("pt-BR")} ${e.s} a ${usd(e.p)}${e.auto ? " (cotação do dia)" : ""}\nTotal: ${usd(e.q * e.p)}${e.fx ? ` ≈ ${brl(e.q * e.p * e.fx)} (dólar a ${porUn(e.fx)})` : ""} · ${fmtData(e.data, hoje)}\nVai para a Carteira (Ações EUA).`;
+  }
   if (e.t === "inv") {
     return `${e.op === "c" ? "📈 Compra" : "📉 Venda"}: ${e.q.toLocaleString("pt-BR")} ${e.s} a ${porUn(e.p)}${e.auto ? " (cotação do dia)" : ""}\nTotal: ${brl(e.q * e.p)} · ${fmtData(e.data, hoje)}\nVai para a Carteira (${e.cl === "fii" ? "FIIs e ETFs" : e.cl === "cr" ? "Criptoativos" : "Ações"}).`;
   }
@@ -754,6 +771,7 @@ const AJUDA = [
   "• comprei 100 PETR4 a 38,50 dia 10/12 (compra em outro dia)",
   "• vendi 10 HGLG11 a 165",
   "• comprei 500 USDT (usa a cotação do dia sozinho)",
+  "• comprei 2 AAPL a 190 dólares (ações dos EUA)",
   "",
   "A data é opcional: sem data, vale hoje. Pode escrever ontem, dia 10, 10/12, 10/12/2025, 10 de dezembro ou na segunda.",
   "Pode mandar várias linhas numa mensagem só (uma por lançamento).",
@@ -861,8 +879,13 @@ async function telegramWebhook(req: Request, db: any): Promise<Response> {
   for (const l of linhas) {
     const r = entenderMensagem(l, ctx);
     if (!r.item) { erros.push(`"${l.slice(0, 40)}": ${ERROS[r.erro || "valor"]}`); continue; }
+    if (r.item.t === "inv" && r.item.cl === "us") {
+      const d = await cotacaoDia("DOLAR", r.item.data).catch(() => null);
+      if (!d) { erros.push(`"${l.slice(0, 40)}": não consegui a cotação do dólar agora, tente de novo em alguns minutos.`); continue; }
+      r.item.fx = Math.round(d.preco * 1e4) / 1e4;
+    }
     if (r.item.t === "inv" && r.item.auto) {
-      const c = await cotacaoDia(r.item.s, r.item.data).catch(() => null);
+      const c = await cotacaoDia(r.item.cl === "us" ? r.item.s + ".US" : r.item.s, r.item.data).catch(() => null);
       if (!c) { erros.push(`"${l.slice(0, 40)}": não consegui a cotação do ${r.item.s} agora. Mande com o preço, ex.: "comprei ${r.item.q.toLocaleString("pt-BR")} ${r.item.s} a 5,50".`); continue; }
       r.item.p = Math.round(c.preco * 1e6) / 1e6;
     }

@@ -642,7 +642,7 @@
   function montarTelegram(){
     var alvo = $("v-mais"); if(!alvo || $("vxTg") || !window.VX_SITE) return;
     var sec = document.createElement("section"); sec.className = "panel"; sec.id = "vxTg";
-    sec.innerHTML = '<h2>Lançar pelo Telegram</h2><p class="mut" style="margin:0 0 10px;font-size:14.5px">Mande uma mensagem como <b>gastei 85 no mercado</b>, <b>farmácia 120 no cartão Nubank</b>, <b>recebi 3.500 de salário</b> <b>comprei 100 PETR4 a 38,50 dia 10/12</b> ou <b>comprei 500 USDT</b> (usa a cotação do dia). O Veltrix escolhe a categoria e lança sozinho. Sem data, vale o dia de hoje.</p><div id="vxTgBox"><div class="mk-sk" style="height:46px"></div></div>';
+    sec.innerHTML = '<h2>Lançar pelo Telegram</h2><p class="mut" style="margin:0 0 10px;font-size:14.5px">Mande uma mensagem como <b>gastei 85 no mercado</b>, <b>farmácia 120 no cartão Nubank</b>, <b>recebi 3.500 de salário</b> <b>comprei 100 PETR4 a 38,50 dia 10/12</b> <b>comprei 500 USDT</b> (usa a cotação do dia) ou <b>comprei 2 AAPL a 190 dólares</b>. O Veltrix escolhe a categoria e lança sozinho. Sem data, vale o dia de hoje.</p><div id="vxTgBox"><div class="mk-sk" style="height:46px"></div></div>';
     var primeiro = alvo.querySelector(".panel"); if(primeiro) alvo.insertBefore(sec, primeiro); else alvo.appendChild(sec);
     var visto = false;
     var olhar = function(){if(location.hash === "#mais" && !visto){visto = true; statusTelegram()}};
@@ -671,9 +671,9 @@
   /* ---------- API usada pelo index.html ---------- */
   window.VX_MERCADO = {
     /* preços atuais em reais: {USDT: 6.12, ...} */
-    precos: async function(lista){
+    precos: async function(lista, qualquerMoeda){
       var j = await get("cotacoes=" + encodeURIComponent(lista.join(","))), m = {};
-      Object.keys(j.cotacoes || {}).forEach(function(k){var c = j.cotacoes[k]; if(c && c.moeda === "BRL" && c.preco > 0) m[k] = c.preco});
+      Object.keys(j.cotacoes || {}).forEach(function(k){var c = j.cotacoes[k]; if(c && (qualquerMoeda || c.moeda === "BRL") && c.preco > 0) m[k] = c.preco});
       return m;
     },
     /* cotação de um dia (hoje = agora; dia passado = fechamento) */
