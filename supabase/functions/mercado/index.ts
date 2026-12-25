@@ -436,7 +436,7 @@ const porUn = (v: number) => "R$ " + v.toLocaleString("pt-BR", { minimumFraction
 /* um aviso por dia, no estilo do mercado: quem paga hoje, data com de hoje, anúncios novos e o que vem pela frente */
 export function avisosProventos(cart: PosCarteira[], provs: Record<string, Provento[]>, hoje: string, enviados: Record<string, string>): { lista: Aviso[]; marcar: Record<string, string> } {
   const marcar: Record<string, string> = {};
-  const pagaHoje: { p: Provento; total: number }[] = [], comHoje: { p: Provento; cl: string }[] = [], novos: { p: Provento; cl: string }[] = [], proximos: Provento[] = [];
+  const pagaHoje: { s: string; cl: string; itens: { p: Provento; q: number }[]; total: number }[] = [], comHoje: { p: Provento; cl: string }[] = [], novos: { p: Provento; cl: string }[] = [], proximos: Provento[] = [];
   const ate = somaDias(hoje, 7);
   for (const c of cart) {
     for (const p of provs[c.s] || []) {
@@ -445,8 +445,9 @@ export function avisosProventos(cart: PosCarteira[], provs: Record<string, Prove
       const id = `${p.s}:${p.ed}:${p.pd}:${p.v}`;
       if (p.pd === hoje) {
         if (qCom > 0 && !enviados[`prov:pg:${id}`]) {
-          const ja = pagaHoje.find((x) => x.p.s === p.s);
-          if (ja) { ja.total += p.v * qCom; if (ja.p.tipo !== p.tipo) ja.p = { ...ja.p, tipo: "Proventos" }; } else pagaHoje.push({ p, total: p.v * qCom });
+          let ja = pagaHoje.find((x) => x.s === p.s);
+          if (!ja) { ja = { s: p.s, cl: c.cl, itens: [], total: 0 }; pagaHoje.push(ja); }
+          ja.itens.push({ p, q: qCom }); ja.total += p.v * qCom;
           marcar[`prov:pg:${id}`] = hoje;
         }
       } else if (p.ed === hoje) {
@@ -459,34 +460,48 @@ export function avisosProventos(cart: PosCarteira[], provs: Record<string, Prove
       if (p.ed <= hoje && !enviados[`prov:novo:${id}`]) marcar[`prov:novo:${id}`] = p.pd && p.pd > hoje ? p.pd : hoje;
     }
   }
-  if (!pagaHoje.length && !comHoje.length && !novos.length) return { lista: [], marcar };
+  const lista: Aviso[] = [];
+  /* pagamento: um aviso por ativo, com o valor recebido e o detalhe de cada provento */
+  for (const x of pagaHoje) {
+    const tipos = [...new Set(x.itens.map((i) => normTipo(i.p.tipo)))];
+    const titulo = tipos.length > 1 ? `💰 Proventos recebidos de ${x.s}` : tipos[0] === "JCP" ? `💰 JCP recebido de ${x.s}` : `💰 ${tipos[0] === "Rendimento" ? "Rendimentos" : tipos[0] === "Amortização" ? "Amortização recebida" : tipos[0] === "Dividendo" ? "Dividendos" : "Proventos"}${tipos[0] === "Amortização" ? "" : " recebidos"} de ${x.s}`;
+    const det = x.itens.length > 1 ? `: ${x.itens.map((i) => `${tipoTxt(normTipo(i.p.tipo))} ${brl(i.p.v * i.q)}`).join(" + ")}` : "";
+    const jcp = x.itens.some((i) => normTipo(i.p.tipo) === "JCP");
+    lista.push({
+      titulo,
+      texto: `Você recebeu ${brl(x.total)} de ${x.s}${det}.${jcp ? " Valor bruto, antes do IR do JCP." : ""}`,
+      tag: `vx-prov-pg-${x.s}-${hoje}`, url: "./?aba=proventos#mercado", s: x.s, data: new Date().toISOString(),
+    });
+  }
+  if (!comHoje.length && !novos.length) return { lista, marcar };
+  /* anúncios e data com: um aviso só, com o resumo */
   const nomes = (l: { p: Provento }[]) => l.length <= 3 ? l.map((x) => x.p.s).join(", ").replace(/, ([^,]+)$/, " e $1") : `${l.slice(0, 2).map((x) => x.p.s).join(", ")} e mais ${l.length - 2}`;
   let titulo: string;
   const partes: string[] = [];
-  if (pagaHoje.length) {
-    const soma = pagaHoje.reduce((t, x) => t + x.total, 0);
-    titulo = pagaHoje.length === 1 ? `💰 ${pagaHoje[0].p.s} paga ${tipoTxt(pagaHoje[0].p.tipo)} hoje` : `💰 ${pagaHoje.length} ativos da carteira pagam proventos hoje`;
-    partes.push(`Você deve receber cerca de ${brl(soma)}${pagaHoje.length > 1 ? ` (${pagaHoje.slice(0, 3).map((x) => `${x.p.s} ${brl(x.total)}`).join(", ")}${pagaHoje.length > 3 ? "…" : ""})` : ""}.`);
-  } else if (novos.length) {
+  if (novos.length) {
     const n = novos[0];
     titulo = novos.length === 1 ? `📢 ${n.p.s} anunciou ${tipoTxt(n.p.tipo)}` : `📢 ${novos.length} ativos da carteira anunciaram proventos`;
+    if (novos.length === 1) partes.push(`${porUn(n.p.v)} por ${unid(n.cl)}, data com ${dm(n.p.ed)}${n.p.pd ? `, pagamento ${dm(n.p.pd)}` : ""}.`);
+    else partes.push(`${nomes(novos)}, com data com a partir de ${dm(novos.map((x) => x.p.ed).sort()[0])}.`);
   } else titulo = `📅 Hoje é a data com de ${nomes(comHoje)}`;
-  if (novos.length) {
-    if (novos.length === 1) { const n = novos[0]; partes.push(`${pagaHoje.length ? `${n.p.s} anunciou: ` : ""}${porUn(n.p.v)} por ${unid(n.cl)}, data com ${dm(n.p.ed)}${n.p.pd ? `, pagamento ${dm(n.p.pd)}` : ""}.`); }
-    else partes.push(`${pagaHoje.length ? "Novos anúncios: " : ""}${nomes(novos)}, com data com a partir de ${dm(novos.map((x) => x.p.ed).sort()[0])}.`);
-  }
-  if (comHoje.length && (pagaHoje.length || novos.length)) partes.push(`Data com hoje: ${nomes(comHoje)}.`);
+  if (comHoje.length && novos.length) partes.push(`Data com hoje: ${nomes(comHoje)}.`);
   else if (comHoje.length === 1) { const c = comHoje[0]; partes.push(`Quem tiver o ativo no fim do dia recebe ${porUn(c.p.v)} por ${unid(c.cl)}${c.p.pd ? ` em ${dm(c.p.pd)}` : ""}.`); }
   else if (comHoje.length) partes.push(`Quem tiver os ativos no fim do dia tem direito aos proventos.`);
-  const futuros = proximos.filter((p) => !pagaHoje.some((x) => x.p === p));
-  if (futuros.length) {
-    const ult = futuros.map((p) => p.pd).sort().pop() as string;
-    partes.push(`${porExtenso(futuros.length)} ${futuros.length === 1 ? "está com pagamento programado" : "estão com pagamentos programados"} até o dia ${Number(ult.slice(8, 10))}.`);
+  if (proximos.length) {
+    const ult = proximos.map((p) => p.pd).sort().pop() as string;
+    partes.push(`${porExtenso(proximos.length)} ${proximos.length === 1 ? "está com pagamento programado" : "estão com pagamentos programados"} até o dia ${Number(ult.slice(8, 10))}.`);
   }
-  return {
-    lista: [{ titulo, texto: partes.join(" "), tag: `vx-proventos-${hoje}`, url: "./?aba=proventos#mercado", s: "PROV", data: new Date().toISOString() }],
-    marcar,
-  };
+  lista.push({ titulo, texto: partes.join(" "), tag: `vx-proventos-${hoje}`, url: "./?aba=proventos#mercado", s: "PROV", data: new Date().toISOString() });
+  return { lista, marcar };
+}
+/* "Dividendos", "DIVIDENDO", "Juros sobre capital próprio", "JSCP", "Rendimento" → nome curto */
+function normTipo(t: string): string {
+  const x = String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (/jcp|jscp|juros/.test(x)) return "JCP";
+  if (/rend/.test(x)) return "Rendimento";
+  if (/amort/.test(x)) return "Amortização";
+  if (/divid/.test(x)) return "Dividendo";
+  return "Provento";
 }
 
 async function verificar(req: Request) {
