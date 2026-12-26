@@ -230,6 +230,13 @@
   /* ---------- tela Mercado ---------- */
   var CATS = [["ultimas","Últimas"],["mercado","Mercado"],["negocios","Negócios"],["internacional","Internacional"],["economia","Economia"],["cripto","Cripto"]];
   var MK = [["IBOV","Ibovespa"],["DOLAR","Dólar"],["BTC","Bitcoin"]];
+  /* criptos da carteira também aparecem na faixa de cotações (só as que você tem) */
+  var CR_NOMES = {ETH:"Ethereum",USDT:"Tether",SOL:"Solana",XRP:"XRP",BNB:"BNB",USDC:"USD Coin",ADA:"Cardano",DOGE:"Dogecoin",TRX:"Tron",LINK:"Chainlink",AVAX:"Avalanche",DOT:"Polkadot",LTC:"Litecoin",POL:"Polygon",SHIB:"Shiba Inu"};
+  function faixa(){
+    var ex = {}; MK.forEach(function(m){ex[m[0]] = 1});
+    var cr = ativosCarteira.filter(function(a){return a.cl === "cr" && !ex[a.s] && (ex[a.s] = 1)}).map(function(a){return [a.s, CR_NOMES[a.s] || a.s]});
+    return MK.concat(cr);
+  }
   var PADRAO = {IBOV:2, DOLAR:1, BTC:5};
   var aba = "noticias", cat = "ultimas", cacheN = {}, cot = {}, cotHora = 0;
   var ativosCarteira = [], ativosUS = [], aplicarPrecos = null;
@@ -248,7 +255,8 @@
     if(!c) return "—";
     if(c.moeda === "pts") return num(c.preco, 0);
     if(c.preco >= 100000) return "R$ " + num(c.preco/1000, 0) + " mil";
-    return "R$ " + num(c.preco, c.preco < 1 ? 4 : 2);
+    if(c.preco >= 1000) return "R$ " + num(c.preco, 0);
+    return "R$ " + num(c.preco, c.preco < 0.01 ? 8 : c.preco < 1 ? 4 : 2);
   }
   function fmtVar(c){
     if(!c) return '<i class="mut">—</i>';
@@ -275,12 +283,12 @@
   }
 
   function renderStrip(){
-    $("mkStrip").innerHTML = MK.map(function(m){var c = cot[m[0]];
+    $("mkStrip").innerHTML = faixa().map(function(m){var c = cot[m[0]];
       return '<div class="mk-q"><span>'+m[1]+'</span><b>'+fmtPreco(c)+'</b>'+fmtVar(c)+'</div>'}).join("");
   }
   async function carregarCotacoes(forcar){
     if(!forcar && Date.now() - cotHora < 120e3) {renderStrip(); return}
-    var lista = MK.map(function(m){return m[0]}).concat(simbolosRegras());
+    var lista = faixa().map(function(m){return m[0]}).concat(simbolosRegras()).filter(function(x, i, l){return l.indexOf(x) === i});
     try{
       var j = await get("cotacoes=" + encodeURIComponent(lista.join(",")));
       cot = j.cotacoes || {}; cotHora = Date.now();
@@ -691,6 +699,8 @@
       mostrarAba();
       await Promise.all([carregarRegras(), lerEstadoPush()]);
       carregarCotacoes();
+      /* cotações sempre atualizadas enquanto a tela Mercado está aberta */
+      if(!window.__vxCotT) window.__vxCotT = setInterval(function(){var sec = $("v-mercado"); if(sec && !sec.hidden && document.visibilityState === "visible") carregarCotacoes(true)}, 60e3);
       if(aba === "alertas") renderAlertas();
       if(aba === "proventos") renderProventos();
     }

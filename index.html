@@ -646,10 +646,10 @@ dialog::backdrop{background:rgba(10,20,25,.5)}
 
 <div class="toast" id="toast" role="status" hidden><span id="toastT"></span><button id="toastU" hidden>Desfazer</button></div>
 
-<script src="config.js?v=20261226c"></script>
+<script src="config.js?v=20261226d"></script>
 <script src="vendor/supabase-2.119.2.js"></script>
-<script src="site.js?v=20261226c"></script>
-<script src="app.js?v=20261226c"></script>
+<script src="site.js?v=20261226d"></script>
+<script src="app.js?v=20261226d"></script>
 <script>
 function VeltrixApp(){
 const $=id=>document.getElementById(id);
@@ -808,10 +808,12 @@ function route(){
 }
 /* ações, FIIs e cripto da carteira para a tela Mercado */
 function mkAtivos(){return inv.ativos.filter(a=>["ac","fii","cr","us"].includes(a.cl)&&iPos(a).ativo).map(a=>({s:String(a.nome).toUpperCase().trim()+(a.cl==="us"?".US":""),cl:a.cl,q:iPos(a).q||0,fx:a.cl==="us"?iPos(a).fx:undefined,ops:a.ops.filter(o=>o.t==="c"||o.t==="v").map(o=>({t:o.t,d:o.d,q:o.q}))}))}
-/* cripto (USDT, BTC...): preço atualizado sozinho pela cotação do dia, no máximo a cada 10 minutos */
+/* principais criptomoedas (sugestões no formulário de Criptoativos) */
+const CRIPTOS=[["BTC","Bitcoin"],["ETH","Ethereum"],["USDT","Tether (dólar digital)"],["SOL","Solana"],["XRP","XRP"],["BNB","BNB"],["USDC","USD Coin"],["ADA","Cardano"],["DOGE","Dogecoin"],["TRX","Tron"],["LINK","Chainlink"],["AVAX","Avalanche"],["DOT","Polkadot"],["LTC","Litecoin"],["POL","Polygon"],["SHIB","Shiba Inu"]];
+/* cripto (USDT, BTC...): preço atualizado sozinho pela cotação do momento, a cada 2 minutos com o app aberto */
 let crHora=0;
 async function precosCripto(forcar){
-  if(!window.VX_MERCADO||!VX_MERCADO.precos||(!forcar&&Date.now()-crHora<600e3))return;
+  if(!window.VX_MERCADO||!VX_MERCADO.precos||(!forcar&&Date.now()-crHora<120e3))return;
   const L=[...new Set(inv.ativos.filter(a=>a.cl==="cr"&&iPos(a).ativo).map(a=>String(a.nome).toUpperCase().trim()).filter(s=>/^[A-Z0-9]{2,12}$/.test(s)))];
   /* ações EUA: preço em dólar (código + ".US") e a cotação do dólar */
   const U=[...new Set(inv.ativos.filter(a=>a.cl==="us"&&iPos(a).ativo).map(a=>String(a.nome).toUpperCase().trim()).filter(s=>/^[A-Z]{1,5}(-[A-Z])?$/.test(s)))];
@@ -825,6 +827,7 @@ async function precosCripto(forcar){
 }
 function mkPrecos(m){let n=0;inv.ativos.forEach(a=>{const s=String(a.nome).toUpperCase().trim();if(["ac","fii","cr"].includes(a.cl)&&m[s]>0){a.atual=Math.round(m[s]*1e6)/1e6;a.atualEm=hoje;n++}});if(n){snapInv();save();render()}return n}
 window.addEventListener("hashchange",route);
+setInterval(()=>{if(document.visibilityState==="visible")precosCripto()},125e3);
 
 /* ---------- perfis ---------- */
 function renderPerfis(){$("perfil").innerHTML=P.list.map(p=>`<option value="${esc(p.id)}"${p.id===P.cur?" selected":""}>${esc(p.nome)}</option>`).join("");$("pDel").disabled=P.list.length<2}
@@ -1454,7 +1457,8 @@ function openDi(act){
   if(act.k==="add"||act.k==="mais"){
     const cf=act.cl==="cf";
     $("diT").textContent=act.k==="mais"?(qtd?"Nova compra de ":cf?"Guardar no ":"Novo aporte em ")+a.nome:cf?"Criar cofrinho":"Adicionar em "+c.nome;
-    f+=fld("diN",qtd?"Ativo (código)":cf?"Nome do cofrinho":"Nome do produto","text",`full required maxlength="40" placeholder="Ex.: ${esc(c.ex)}" ${a?`value="${esc(a.nome)}" disabled`:""}`);
+    f+=fld("diN",qtd?"Ativo (código)":cf?"Nome do cofrinho":"Nome do produto","text",`full required maxlength="40" placeholder="Ex.: ${esc(act.cl==="cr"?"BTC, ETH, USDT":c.ex)}" ${act.cl==="cr"&&!a?'list="diCrL" autocapitalize="characters"':""} ${a?`value="${esc(a.nome)}" disabled`:""}`);
+    if(act.cl==="cr"&&!a)f+=`<datalist id="diCrL">${CRIPTOS.map(([k,n])=>`<option value="${k}">${n}</option>`).join("")}</datalist>`;
     if(qtd)f+=fld("diQ","Quantidade","number",'required step="any" min="0" inputmode="decimal"')+fld("diP",c.usd?"Preço de compra (US$ por ação)":"Preço de compra (por unidade)","number",'required step="any" min="0" inputmode="decimal"');
     if(c.usd)f+=fld("diFx","Dólar no dia da compra (R$)","number",'required step="any" min="0.01" inputmode="decimal"');
     else f+=fld("diV",cf?(a?"Valor a guardar (R$)":"Quanto já tem guardado (R$)"):"Valor aplicado (R$)","number",`${cf&&!a?"":"required "}step="0.01" min="${cf&&!a?0:0.01}" inputmode="decimal"${cf&&!a?' placeholder="0,00 se ainda está vazio"':""}`);
