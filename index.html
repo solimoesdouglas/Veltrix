@@ -625,6 +625,8 @@ dialog::backdrop{background:rgba(10,20,25,.5)}
     <label>Data<input id="data" type="date" required></label>
     <label class="full">Categoria<select id="cat"></select></label>
     <label id="cardL" hidden>Cartão<select id="card"></select></label>
+    <label id="formaL" class="full">Como paga<select id="forma"><option value="1">À vista (uma vez)</option><option value="parc">Parcelado</option><option value="mes">Todo mês (fixo, ex.: aluguel)</option></select></label>
+    <label id="nRepL" hidden><span id="nRepLb">Parcelas</span><input id="nRep" type="number" min="2" max="120" value="2" inputmode="numeric"></label>
     <label id="parcL" hidden>Parcelas<input id="parc" type="number" min="1" max="48" value="1" inputmode="numeric"></label>
     <p id="dlInfo" class="full mut" style="margin:0;font-size:14px"></p>
     <button class="btn ghost" type="button" id="dlX">Cancelar</button>
@@ -644,10 +646,10 @@ dialog::backdrop{background:rgba(10,20,25,.5)}
 
 <div class="toast" id="toast" role="status" hidden><span id="toastT"></span><button id="toastU" hidden>Desfazer</button></div>
 
-<script src="config.js?v=20261226a"></script>
+<script src="config.js?v=20261226b"></script>
 <script src="vendor/supabase-2.119.2.js"></script>
-<script src="site.js?v=20261226a"></script>
-<script src="app.js?v=20261226a"></script>
+<script src="site.js?v=20261226b"></script>
+<script src="app.js?v=20261226b"></script>
 <script>
 function VeltrixApp(){
 const $=id=>document.getElementById(id);
@@ -844,20 +846,27 @@ function setDTipo(t){
   dTipo=t;document.querySelectorAll("#tipoSeg button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.t===t));
   const cv=$("cat").value;fillCats($("cat"),t,cv);
   const isC=t==="card";$("cardL").hidden=!isC;$("parcL").hidden=!isC||!!editing;
-  $("valL").firstChild.textContent=isC&&!editing?"Valor total (R$)":"Valor (R$)";
+  $("formaL").hidden=isC||!!editing;if(isC||editing)$("forma").value="1";formaUI();
+  $("valL").firstChild.textContent=isC&&!editing?"Valor total (R$)":$("forma").value==="parc"?"Valor total (R$)":$("forma").value==="mes"?"Valor por mês (R$)":"Valor (R$)";
   $("card").innerHTML=cards.map(c=>`<option value="${c.id}">${esc(c.nome)}</option>`).join("");
   $("dlOk").disabled=isC&&!cards.length;
   infoDl();
 }
+function formaUI(){const f=$("forma").value;$("nRepL").hidden=f==="1"||dTipo==="card"||!!editing;
+  if(f==="parc"){$("nRepLb").textContent="Parcelas";$("nRep").max=48}else if(f==="mes"){$("nRepLb").textContent="Repetir por (meses)";$("nRep").max=120}}
+$("forma").onchange=()=>{const f=$("forma").value;$("nRep").value=f==="mes"?12:2;setDTipo(dTipo)};
 function infoDl(){
-  if(dTipo!=="card"){$("dlInfo").textContent="";return}
+  if(dTipo!=="card"){const f=$("forma").value,n=parseInt($("nRep").value,10)||0,v=parseFloat($("val").value)||0,d=$("data").value,pg=dTipo==="in"?"recebid":"pag";
+    if(f==="1"||!d||n<2){$("dlInfo").textContent="";return}
+    const ate=ymS(addMes(d,n-1));
+    $("dlInfo").textContent=(f==="parc"?`${n}x de ${brl(v/n)}, de ${ymS(d)} até ${ate}.`:`${brl(v)} por mês, de ${ymS(d)} até ${ate}.`)+` ${d<=hoje?`A primeira já entra como ${pg}a; as`:"As"} outras ficam em Contas${dTipo==="in"?" a receber":" a pagar"}, com lembrete.`;return}
   if(!cards.length){$("dlInfo").textContent="Cadastre um cartão na aba Cartões primeiro.";return}
   if(editing){$("dlInfo").textContent="A descrição e a categoria mudam em todas as parcelas desta compra.";return}
   const c=cards.find(x=>x.id==$("card").value),d=$("data").value,n=parseInt($("parc").value,10)||1,v=parseFloat($("val").value)||0;
   if(!c||!d)return;const f=fatDe(c,d);
   $("dlInfo").textContent=n>1?`${n}x de ${brl(v/n)} · faturas de ${mesN(f)} a ${mesN(ymAdd(f,n-1))}`:`Entra na fatura de ${mesN(f)} (vence ${p2(Math.min(c.venc,diasMes(f)))}/${f.slice(5)})`;
 }
-["card","data","parc","val"].forEach(id=>$(id).addEventListener("input",infoDl));
+["card","data","parc","val","nRep"].forEach(id=>$(id).addEventListener("input",infoDl));
 $("desc").addEventListener("change",()=>{if(editing||!$("desc").value.trim())return;$("cat").value=autoCat($("desc").value,dTipo==="in"?"in":"out")});
 $("tipoSeg").onclick=e=>{const b=e.target.closest("button");if(b&&!b.disabled)setDTipo(b.dataset.t)};
 function openDl(item){
@@ -869,7 +878,7 @@ function openDl(item){
     setDTipo(editing.k==="card"?"card":o.tipo);fillCats($("cat"),dTipo,o.cat);
     if(editing.k==="card"){$("card").value=o.card;$("card").disabled=true;$("val").disabled=true;$("data").disabled=true}
   }else{
-    $("desc").value="";$("val").value="";$("parc").value=1;
+    $("desc").value="";$("val").value="";$("parc").value=1;$("forma").value="1";$("nRep").value=2;
     const m=mes();$("data").value=hoje.startsWith(m)?hoje:m+"-01";
     $("card").disabled=$("val").disabled=$("data").disabled=false;setDTipo(dTipo==="card"&&!cards.length?"out":dTipo);
   }
@@ -895,6 +904,13 @@ $("f").onsubmit=e=>{
     const pc=Math.floor(val/n*100)/100;
     for(let i=0;i<n;i++)ctx.push({id:serie+i,serie,card:c.id,desc,cat,data,n:i+1,total:n,val:i===n-1?Math.round((val-pc*(n-1))*100)/100:pc,fat:ymAdd(f,i)});
     save();$("dl").close();render();toast(n>1?`Compra em ${n}x: faturas de ${mesN(f)} a ${mesN(ymAdd(f,n-1))}`:`Compra na fatura de ${mesN(f)}`);return;
+  }else if($("forma").value!=="1"&&(parseInt($("nRep").value,10)||0)>=2){
+    const parc=$("forma").value==="parc",n=Math.max(2,Math.min(parc?48:120,parseInt($("nRep").value,10)||2)),serie=uid(),pc=parc?Math.floor(val/n*100)/100:val;
+    for(let i=0;i<n;i++){const b={id:serie+i,serie,n:i+1,total:n,tipo:dTipo==="in"?"in":"out",cat,desc,val:parc&&i===n-1?Math.round((val-pc*(n-1))*100)/100:pc,venc:addMes(data,i),pago:false};
+      if(i===0&&data<=hoje){b.pago=true;tx.push({id:uid(),tipo:b.tipo,desc:b.desc,val:b.val,data:b.venc,cat,bill:b.id})}
+      bills.push(b)}
+    $("mes").value=data.slice(0,7);save();$("dl").close();render();
+    toast(parc?`Parcelado em ${n}x de ${brl(pc)}`:`Lançado todo mês por ${n} meses`);return;
   }else{
     tx.push({id:uid(),tipo:dTipo,desc,val,data,cat});$("mes").value=data.slice(0,7);
   }
