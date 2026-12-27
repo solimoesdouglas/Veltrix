@@ -58,12 +58,12 @@ function valoresEm(ws,de){
   const out=[];
   for(let i=de||0;i<ws.length;i++){
     const m=ws[i].s.match(RE_VAL);if(!m)continue;
-    let ini=i,sg=m[1]||m[2]||m[5];
+    let dc=false,ini=i,sg=m[1]||m[2]||m[5];
     while(ini>(de||0)&&/^([-−–+]|[-−–+]?R\$|R\$[-−–+])$/.test(ws[ini-1].s)){sg=sg||ws[ini-1].s.replace("R$","");ini--}
     let fim=i+1;if(!sg&&ws[fim]&&/^[-−–]$/.test(ws[fim].s)&&ws[fim].x-ws[i].x2<6){sg="-";fim++}
-    if(m[6]==="C")sg="C";
+    if(m[6]==="C")sg="C";else if(m[6]==="D")dc=true;
     const antes=ws[ini-1];
-    out.push({v:parseFloat(m[3].replace(/\./g,"")+"."+m[4]),sg:sg==="+"?"+":sg==="C"?"C":sg?"-":"",ini,x2:ws[i].x2,usd:!!(antes&&/^(US\$|USD|U\$|EUR|€)$/i.test(antes.s))});
+    out.push({v:parseFloat(m[3].replace(/\./g,"")+"."+m[4]),sg:sg==="+"?"+":sg==="C"?"C":sg?"-":"",dc,ini,x2:ws[i].x2,usd:!!(antes&&/^(US\$|USD|U\$|EUR|€)$/i.test(antes.s))});
     i=fim-1;
   }
   return out;
@@ -151,7 +151,7 @@ function lancamentos(paginas){
         let n=1,total=1;
         const p=desc.match(/[\s\-–(]*\bparc(?:ela|\.)?\s*(\d{1,2})\s*(?:de|\/)\s*(\d{1,2})\)?/i)||desc.match(/[\s\-–(]+(\d{1,2})\s*\/\s*(\d{1,2})\)?(?=\s|$)/)||desc.match(/[\s\-–(]+(\d{1,2}) de (\d{1,2})\)?$/i);
         if(p&&+p[1]>=1&&+p[2]>=2&&+p[1]<=+p[2]){n=+p[1];total=+p[2];desc=limpa(desc.slice(0,p.index)+" "+desc.slice(p.index+p[0].length))||desc}
-        rows.push({d:o.d,desc:desc.slice(0,80),v:v.v,sg:v.sg,n,total,futuro:o.futuro,est:RE_CRED.test(t),pag:RE_PAG.test(t)&&!t.includes("*")});
+        rows.push({d:o.d,desc:desc.slice(0,80),v:v.v,sg:v.sg,dc:v.dc,n,total,futuro:o.futuro,est:RE_CRED.test(t),pag:RE_PAG.test(t)&&!t.includes("*")});
       });
     });
   });
@@ -188,6 +188,9 @@ function interpretar(paginas){
   const lim=venc||`${hoje.getFullYear()}-${z(hoje.getMonth()+1)}-${z(hoje.getDate())}`;
   const iso=d=>{if(d.a)return `${d.a}-${z(d.m)}-${z(d.d)}`;const a=+lim.slice(0,4),s=`${a}-${z(d.m)}-${z(d.d)}`;return s>lim?`${a-1}${s.slice(4)}`:s};
   const totais=[...new Set(pertoDe(paginas,/^(total (desta|da sua|da|a pagar)\b(?! fatura anterior)|valor (total|da fatura|desta fatura)|no valor de)/,pegaValor))];
+  /* extrato da conta, e não fatura: o sinal impresso já diz o que é entrada e o que é saída */
+  const extrato=/\bextrato\b|saldo (anterior|do dia|total dispon|final|em conta)/.test(texto)&&!(venc&&totais.length);
+  if(extrato)return {extrato,venc:null,totais:[],texto,itens:its.map(r=>({data:iso(r.d),desc:r.desc,val:r.sg==="-"||r.dc?-r.v:r.v,n:1,total:1}))};
   return {venc,totais,texto,itens:its.map(r=>({data:iso(r.d),desc:r.desc,val:r.cred?-r.v:r.v,n:r.n,total:r.total,pag:r.pag}))};
 }
 
