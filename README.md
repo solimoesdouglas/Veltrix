@@ -8,6 +8,7 @@ Versão do Veltrix com login e dados na nuvem, para hospedar no GitHub Pages.
 - `site.js`: tela de login, salvamento na nuvem (Supabase) e leitura dos índices.
 - `config.js`: endereço e chave pública do seu projeto Supabase.
 - `app.js`: jeito de app no celular (instalação, barra inferior), tela **Mercado** com notícias e cotações, e alertas de alta e baixa.
+- `fatura-pdf.js`: lê a fatura do cartão em PDF no próprio aparelho (usa o PDF.js, em `vendor/`, baixado só na hora de importar).
 - `sw.js`, `manifest.webmanifest`, `icons/`: o que faz o site virar app instalável e receber notificações.
 - `supabase/functions/mercado/index.ts`: busca notícias e cotações e envia as notificações.
 - `supabase/mercado.sql`: tabelas dos alertas e a checagem automática a cada 15 minutos.
