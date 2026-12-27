@@ -14,7 +14,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Veltrix">
 <title>Veltrix — controle financeiro</title>
-<meta name="claude:search" content="Veltrix, aplicativo de finanças pessoais em tema escuro com verde neon, para registrar receitas e despesas, contas a pagar e a receber, cartões de crédito com faturas e parcelas, orçamento por categoria e metas de economia. Mostra saldo do mês, nota de saúde financeira, gráfico de 12 meses e permite importar extratos OFX ou CSV, baixar backup e levar os vencimentos para a agenda do celular. Parecido com um controle financeiro ou planilha de gastos, em abas, com tema claro e escuro.">
+<meta name="claude:search" content="Veltrix, aplicativo de finanças pessoais em tema escuro com verde neon, para registrar receitas e despesas, contas a pagar e a receber, cartões de crédito com faturas e parcelas, orçamento por categoria e metas de economia. Mostra saldo do mês, nota de saúde financeira, gráfico de 12 meses e permite importar faturas em PDF e extratos OFX ou CSV, baixar backup e levar os vencimentos para a agenda do celular. Parecido com um controle financeiro ou planilha de gastos, em abas, com tema claro e escuro.">
 <link rel="preconnect" href="https://orwwyjxktiaahemcltvo.supabase.co" crossorigin>
 <link href="fonts/fonts.css" rel="stylesheet">
 <style>
@@ -80,6 +80,8 @@ th{color:var(--muted);font-weight:600;font-size:13px;border-top:0}
 .legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--muted)}
 .big{font:800 28px/1.1 'Plus Jakarta Sans',sans-serif;letter-spacing:-.01em}
 @media (min-width:900px){#v-lancamentos,#v-contas,#v-orcamento,#v-metas,#v-mais{max-width:820px}}
+/* revisão da importação no celular: nome inteiro em cima, categoria e valor embaixo */
+@media(max-width:640px){#impList li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 12px;align-items:center}#impList .t{grid-column:2/4}#impList .t>div{white-space:normal;overflow-wrap:anywhere}#impList [type=checkbox]{grid-row:1/3}#impList select{width:100%!important;max-width:190px}}
 </style>
 <script>if(window.top!==window.self){try{window.top.location=window.self.location.href}catch(e){document.documentElement.style.display="none"}}
 try{document.documentElement.dataset.vx=localStorage.getItem("vx_tema")==="light"?"light":"dark"}catch(e){document.documentElement.dataset.vx="dark"}</script>
@@ -572,9 +574,10 @@ body.priv .kcard b,body.priv .big,body.priv #dTot,body.priv li .v,body.priv #leg
 <section id="v-mais" data-v="mais" hidden>
   <section class="panel">
     <h2>Importar extrato ou fatura</h2>
-    <p class="mut" style="font-size:14px;margin:-4px 0 10px">Arquivos OFX ou CSV exportados do banco. Você revisa tudo antes de salvar; as categorias são sugeridas pelo nome e pelo que você já lançou.</p>
+    <p class="mut" style="font-size:14px;margin:-4px 0 10px">Fatura do cartão em PDF, ou extrato e fatura em OFX ou CSV exportados do banco. O arquivo é lido no seu aparelho. Você revisa tudo antes de salvar; as categorias são sugeridas pelo nome e pelo que você já lançou.</p>
     <div class="grid">
-      <label class="full">Arquivo<input id="impFile" type="file" accept=".ofx,.csv,.txt"></label>
+      <label class="full">Arquivo<input id="impFile" type="file" accept=".pdf,application/pdf,.ofx,.csv,.txt"></label>
+      <form id="impSenF" class="full" hidden><label>Senha do PDF<input id="impSen" type="password" autocomplete="off" placeholder="Costuma ser parte do CPF"></label><button class="btn" type="submit" style="margin-top:8px">Abrir PDF</button></form>
       <label>Destino<select id="impDest"></select></label>
       <label id="impFatL" hidden>Fatura de<input id="impFat" type="month"></label>
     </div>
@@ -649,6 +652,7 @@ dialog::backdrop{background:rgba(10,20,25,.5)}
 <script src="config.js?v=20261226e"></script>
 <script src="vendor/supabase-2.119.2.js"></script>
 <script src="site.js?v=20261226e"></script>
+<script src="fatura-pdf.js?v=20261227a"></script>
 <script src="app.js?v=20261226e"></script>
 <script>
 function VeltrixApp(){
@@ -1286,7 +1290,7 @@ $("bkLoad").onchange=async e=>{
   catch(err){toast("Arquivo inválido: escolha um backup do Veltrix (.json)")}
 };
 
-/* ---------- importação OFX / CSV ---------- */
+/* ---------- importação OFX / CSV / PDF ---------- */
 const REG={out:[["Compras",/amazon|mercado ?livre|magalu|magazine|shopee|shein|aliexpress|renner|riachuelo|americanas|c a |zara/],["Alimentação",/mercad|supermerc|ifood|restaur|padaria|lanch|burger|pizz|acougue|hortifruti|rappi|atacad|assai|carrefour|pao de acucar|cafe|bistro|food/],["Transporte",/uber|\b99|posto|combust|shell|ipiranga|petrobras|estacion|pedagio|sem parar|veloe|metro|onibus|bilhete|cabify/],["Moradia",/aluguel|condom|enel|light|sabesp|copasa|cemig|energia|\bagua\b|comgas|\bgas\b|iptu/],["Saúde",/farmac|drogaria|raia|drogasil|pague menos|hospital|clinic|laborat|unimed|odonto|medic|academia|smart ?fit/],["Lazer",/netflix|spotify|disney|prime video|youtube|hbo|max|cinema|ingresso|steam|playstation|xbox|show|viagem|hotel|airbnb|booking/],["Contas",/claro|vivo|\btim\b|internet|seguro|tarifa|anuidade|\biof\b|juros/],["Educação",/escola|curso|faculdade|udemy|alura|livrar|colegio/]],
   in:[["Salário",/salario|folha|proventos|pagamento salario/],["Extra",/pix recebido|transferencia recebida|ted recebida|reembolso|rendimento|recebid/]]};
 function autoCat(desc,t){
@@ -1315,22 +1319,60 @@ function parseCSV(t){
 let imp=[];
 function renderImpDest(){const v=$("impDest").value;$("impDest").innerHTML=`<option value="conta">Conta (extrato)</option>`+cards.map(c=>`<option value="${c.id}"${String(c.id)===v?" selected":""}>Fatura do cartão ${esc(c.nome)}</option>`).join("");$("impFatL").hidden=$("impDest").value==="conta";if(!$("impFat").value)$("impFat").value=mes()}
 $("impDest").onchange=()=>{$("impFatL").hidden=$("impDest").value==="conta";prepImp()};
-$("impFat").onchange=prepImp;
-let raw=[];
-$("impFile").onchange=async e=>{const f=e.target.files[0];if(!f)return;const t=await f.text();raw=/<OFX>|<STMTTRN>/i.test(t)?parseOFX(t):parseCSV(t);if(!raw.length){toast("Não encontrei lançamentos neste arquivo");$("impBox").hidden=true;return}prepImp()};
+$("impFat").onchange=()=>prepImp();
+let raw=[],pdf=null,pdfBytes=null,impSeq=0;
+$("impFile").onchange=async e=>{const f=e.target.files[0];if(!f)return;const seq=++impSeq;
+  raw=[];imp=[];pdf=null;pdfBytes=null;$("impBox").hidden=true;$("impSenF").hidden=true;$("impSen").value="";
+  const b=await f.arrayBuffer();if(seq!==impSeq)return;
+  if(/%PDF-/.test(String.fromCharCode(...new Uint8Array(b,0,Math.min(1024,b.byteLength))))){pdfBytes=b;abrirPDF("");return}
+  if(/\.pdf$/i.test(f.name)){toast("Este PDF está danificado ou incompleto. Baixe a fatura de novo no app do banco.");return}
+  const t=new TextDecoder().decode(b);raw=/<OFX>|<STMTTRN>/i.test(t)?parseOFX(t):parseCSV(t);if(!raw.length){toast("Não encontrei lançamentos neste arquivo");return}prepImp()};
+$("impSenF").onsubmit=e=>{e.preventDefault();if(pdfBytes&&$("impSen").value)abrirPDF($("impSen").value.trim())};
+const ERRO_PDF={rede:"Não consegui carregar o leitor de PDF. Confira a internet e tente de novo.",imagem:"Este PDF é só imagem (foto ou digitalização). Baixe a fatura original no app do banco.",invalido:"Não consegui abrir este PDF. Baixe a fatura de novo no app do banco.",senha:"Esta fatura tem senha. Digite a senha para abrir.","senha-errada":"Senha incorreta. Tente de novo."};
+async function abrirPDF(senha){
+  const seq=impSeq;toast("Lendo a fatura…");let r;
+  try{r=await lerFaturaPDF(pdfBytes,senha)}
+  catch(e){if(seq!==impSeq)return;const c=ERRO_PDF[e.codigo]?e.codigo:"invalido",s=c.startsWith("senha");$("impSenF").hidden=!s;toast(ERRO_PDF[c]);if(s)$("impSen").focus();return}
+  if(seq!==impSeq)return;
+  pdfBytes=null;$("impSen").value="";$("impSenF").hidden=true;
+  if(!/fatura/.test(r.texto)){toast("Este PDF não parece uma fatura de cartão. Para extrato da conta, use OFX ou CSV.");return}
+  if(!r.itens.length){toast("Não encontrei compras nesta fatura. Tente o arquivo OFX ou CSV do banco.");return}
+  raw=r.itens;pdf=r;
+  const c=cartaoDoPDF(r.texto);if(c){$("impDest").value=String(c.id);$("impFatL").hidden=false}
+  if(r.venc)$("impFat").value=r.venc.slice(0,7);
+  prepImp();toast(`${r.itens.length} lançamentos encontrados na fatura`);
+}
+/* qual cartão cadastrado é o da fatura: pelos 4 últimos dígitos, pelo nome do banco ou por ser o único */
+function cartaoDoPDF(t){
+  const fin=cards.filter(c=>c.fin&&c.fin.length===4&&new RegExp(`(final|[•*x.·]{2,})\\s*${c.fin}\\b`).test(t));if(fin.length===1)return fin[0];
+  const n=" "+norm(t)+" ",bk=cards.filter(c=>[(bankOf(c)||{}).nome,c.nome].some(b=>b&&norm(b).length>1&&n.includes(" "+norm(b)+" ")));if(bk.length===1)return bk[0];
+  if(cards.length===1)return cards[0];
+  return cards.find(c=>String(c.id)===$("impDest").value)||bk[0]||cards[0]||null;
+}
 function prepImp(){
   if(!raw.length)return;const dest=$("impDest").value,isC=dest!=="conta",fm=$("impFat").value||mes();
   let rows=raw.map(r=>({...r}));
-  if(isC&&rows.filter(r=>r.val<0).length>rows.length/2)rows.forEach(r=>r.val=-r.val);
+  if(pdf&&!isC)rows.forEach(r=>r.val=-r.val);
+  if(isC&&!pdf&&rows.filter(r=>r.val<0).length>rows.length/2)rows.forEach(r=>r.val=-r.val);
+  const semParc=s=>norm(String(s).replace(/[\s\-–(]*(parcela\s*)?\d{1,2}\s*(de|\/)\s*\d{1,2}\)?\s*$/i,""));
   imp=rows.map(r=>{
     const t=isC||r.val<0?"out":"in",abs=Math.abs(r.val),pm=r.desc.match(/(\d{1,2})\s*\/\s*(\d{1,2})\s*$/)||r.desc.match(/parcela\s*(\d{1,2})\s*(?:de|\/)\s*(\d{1,2})/i);
-    const dup=isC?ctx.some(i=>i.card==dest&&i.fat===fm&&Math.abs(i.val-abs)<.005&&norm(i.desc)===norm(r.desc)):tx.some(x=>(r.fid&&x.fid===r.fid)||(x.data===r.data&&Math.abs(x.val-abs)<.005&&norm(x.desc)===norm(r.desc)));
+    const n=r.n||(pm?+pm[1]:1),total=r.total||(pm?+pm[2]:1);
+    const dup=isC?ctx.some(i=>i.card==dest&&i.fat===fm&&Math.abs(i.val-abs)<.005&&(norm(i.desc)===norm(r.desc)||(total>1&&(i.n||1)===n&&semParc(i.desc)===semParc(r.desc)))):tx.some(x=>(r.fid&&x.fid===r.fid)||(x.data===r.data&&Math.abs(x.val-abs)<.005&&norm(x.desc)===norm(r.desc)));
     const skip=isC&&r.val<=0;
-    return {...r,t,abs,cat:autoCat(r.desc,t),on:!dup&&!skip,dup,skip,n:pm?+pm[1]:1,total:pm?+pm[2]:1};
+    return {...r,t,abs,cat:autoCat(r.desc,t),on:!dup&&!skip,dup,skip,n,total};
   });
-  $("impInfo").textContent=`${imp.length} itens encontrados · ${imp.filter(r=>r.dup).length} já existiam · ${imp.filter(r=>r.skip).length} pagamentos/estornos ignorados. Desmarque o que não quiser.`;
-  $("impList").innerHTML=imp.map((r,i)=>`<li><input type="checkbox" data-on="${i}" ${r.on?"checked":""} aria-label="Importar ${esc(r.desc)}"><div class="t" style="cursor:default"><div>${esc(r.desc)}</div><small>${dm(r.data)}${r.dup?" · já lançado":""}${r.skip?" · pagamento":""}</small></div><select class="inp" data-cat="${i}" style="width:130px;margin:0;padding:6px;min-height:40px" aria-label="Categoria">${cats[r.t].map(c=>`<option${c===r.cat?" selected":""}>${esc(c)}</option>`).join("")}</select><span class="v ${r.t}" style="width:96px;text-align:right">${r.t==="in"?"+":"−"} ${brl(r.abs)}</span></li>`).join("");
+  $("impInfo").textContent=`${imp.length} itens encontrados · ${imp.filter(r=>r.dup).length} já existiam · ${imp.filter(r=>r.skip).length} pagamentos/estornos ignorados. Desmarque o que não quiser.${pdf?" "+confTotal():""}`;
+  $("impList").innerHTML=imp.map((r,i)=>`<li><input type="checkbox" data-on="${i}" ${r.on?"checked":""} aria-label="Importar ${esc(r.desc)}"><div class="t" style="cursor:default"><div>${esc(r.desc)}</div><small>${dm(r.data)}${r.total>1?` · parcela ${r.n}/${r.total}`:""}${r.dup?" · já lançado":""}${r.skip?" · pagamento":""}</small></div><select class="inp" data-cat="${i}" style="width:130px;margin:0;padding:6px;min-height:40px" aria-label="Categoria">${cats[r.t].map(c=>`<option${c===r.cat?" selected":""}>${esc(c)}</option>`).join("")}</select><span class="v ${r.t}" style="width:96px;text-align:right">${r.t==="in"?"+":"−"} ${brl(r.abs)}</span></li>`).join("");
   $("impBox").hidden=false;
+}
+/* compara a soma dos itens lidos com o total impresso na fatura, para avisar se faltou algum */
+function confTotal(){
+  const soma=Math.round(pdf.itens.reduce((s,r)=>s+(r.pag&&r.val<0?0:r.val),0)*100)/100,T=pdf.totais;
+  if(!$("impDest").value||$("impDest").value==="conta")return cards.length?"":"Cadastre o cartão na aba Cartões para importar como fatura.";
+  const est=pdf.itens.reduce((s,r)=>s+(!r.pag&&r.val<0?-r.val:0),0);
+  if(T.some(t=>Math.abs(t-soma)<.005))return `✓ A soma (${brl(soma)}) bate com o total da fatura.${est?` Os estornos (${brl(est)}) não são importados, então a fatura no Veltrix fica maior nesse valor.`:""}`;
+  return `Atenção: ${T.length?`a soma dos itens é ${brl(soma)} e o total impresso é ${brl(T[0])}`:`a soma dos itens é ${brl(soma)}`}. Confira com a fatura antes de importar.`;
 }
 $("impList").onchange=e=>{const t=e.target;if(t.dataset.on!==undefined)imp[+t.dataset.on].on=t.checked;if(t.dataset.cat!==undefined)imp[+t.dataset.cat].cat=t.value};
 $("impOk").onclick=()=>{
@@ -1340,7 +1382,7 @@ $("impOk").onclick=()=>{
     if(isC&&c)ctx.push({id,serie:id,card:c.id,desc:r.desc,cat:r.cat,data:r.data,n:r.n,total:r.total,val:Math.round(r.abs*100)/100,fat:fm});
     else tx.push({id,tipo:r.t,desc:r.desc,val:Math.round(r.abs*100)/100,data:r.data,cat:r.cat,fid:r.fid||undefined});});
     if(isC)$("mes").value=fm;else{const ms=sel.map(r=>r.data.slice(0,7)).sort();$("mes").value=ms[ms.length-1]}},`${sel.length} lançamentos importados`);
-  raw=[];imp=[];$("impBox").hidden=true;$("impFile").value="";
+  raw=[];imp=[];pdf=null;$("impBox").hidden=true;$("impFile").value="";
 };
 
 /* ---------- categorias ---------- */
