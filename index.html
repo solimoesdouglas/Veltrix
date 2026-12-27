@@ -625,7 +625,7 @@ dialog::backdrop{background:rgba(10,20,25,.5)}
     <label><span id="dataLb">Data</span><input id="data" type="date" required></label>
     <label class="full">Categoria<select id="cat"></select></label>
     <label id="cardL" hidden>Cartão<select id="card"></select></label>
-    <label id="formaL" class="full">Como paga<select id="forma"><option value="1">À vista (uma vez)</option><option value="parc">Parcelado</option><option value="mes">Todo mês (fixo, ex.: aluguel)</option></select></label>
+    <label id="formaL" class="full">Como paga<select id="forma"><option value="1">À vista (uma vez)</option><option value="parc">Parcelado</option><option value="rec">Todo mês, sem data para acabar (ex.: aluguel)</option><option value="mes">Todo mês por alguns meses (fixo, ex.: aluguel)</option></select></label>
     <label id="nRepL" hidden><span id="nRepLb">Parcelas</span><input id="nRep" type="number" min="2" max="120" value="2" inputmode="numeric"></label>
     <label id="parcL" hidden>Parcelas<input id="parc" type="number" min="1" max="48" value="1" inputmode="numeric"></label>
     <p id="dlInfo" class="full mut" style="margin:0;font-size:14px"></p>
@@ -646,10 +646,10 @@ dialog::backdrop{background:rgba(10,20,25,.5)}
 
 <div class="toast" id="toast" role="status" hidden><span id="toastT"></span><button id="toastU" hidden>Desfazer</button></div>
 
-<script src="config.js?v=20261226d"></script>
+<script src="config.js?v=20261226e"></script>
 <script src="vendor/supabase-2.119.2.js"></script>
-<script src="site.js?v=20261226d"></script>
-<script src="app.js?v=20261226d"></script>
+<script src="site.js?v=20261226e"></script>
+<script src="app.js?v=20261226e"></script>
 <script>
 function VeltrixApp(){
 const $=id=>document.getElementById(id);
@@ -831,7 +831,7 @@ setInterval(()=>{if(document.visibilityState==="visible")precosCripto()},125e3);
 
 /* ---------- perfis ---------- */
 function renderPerfis(){$("perfil").innerHTML=P.list.map(p=>`<option value="${esc(p.id)}"${p.id===P.cur?" selected":""}>${esc(p.nome)}</option>`).join("");$("pDel").disabled=P.list.length<2}
-$("perfil").onchange=e=>{P.cur=e.target.value;put("caixa_perfis",P);loadAll();autoSal();render()};
+$("perfil").onchange=e=>{P.cur=e.target.value;put("caixa_perfis",P);loadAll();autoSal();if(estenderRec())save();render()};
 $("fp").onsubmit=e=>{e.preventDefault();const id="p"+uid();P.list.push({id,nome:$("pNome").value.trim()});P.cur=id;$("pNome").value="";put("caixa_perfis",P);loadAll();render();toast("Perfil criado")};
 $("pRen").onclick=()=>{const n=$("pNome").value.trim();if(!n){$("pNome").focus();toast("Escreva o novo nome no campo acima");return}P.list.find(p=>p.id===P.cur).nome=n;$("pNome").value="";put("caixa_perfis",P);render();toast("Perfil renomeado")};
 let delArm=0;
@@ -850,16 +850,23 @@ function setDTipo(t){
   const cv=$("cat").value;fillCats($("cat"),t,cv);
   const isC=t==="card";$("cardL").hidden=!isC;$("parcL").hidden=!isC||!!editing;
   $("formaL").hidden=isC||!!editing;if(isC||editing)$("forma").value="1";formaUI();
-  $("valL").firstChild.textContent=isC&&!editing?"Valor total (R$)":$("forma").value==="parc"?"Valor total (R$)":$("forma").value==="mes"?"Valor por mês (R$)":"Valor (R$)";
+  $("valL").firstChild.textContent=isC&&!editing?"Valor total (R$)":$("forma").value==="parc"?"Valor total (R$)":$("forma").value!=="1"?"Valor por mês (R$)":"Valor (R$)";
   $("card").innerHTML=cards.map(c=>`<option value="${c.id}">${esc(c.nome)}</option>`).join("");
   $("dlOk").disabled=isC&&!cards.length;
   infoDl();
 }
-function formaUI(){const f=$("forma").value;$("dataLb").textContent=f==="1"||dTipo==="card"||editing?"Data":"1ª parcela em";$("nRepL").hidden=f==="1"||dTipo==="card"||!!editing;
+function formaUI(){const f=$("forma").value;$("dataLb").textContent=f==="1"||dTipo==="card"||editing?"Data":"1ª parcela em";$("nRepL").hidden=f==="1"||f==="rec"||dTipo==="card"||!!editing;
   if(f==="parc"){$("nRepLb").textContent="Parcelas";$("nRep").max=48}else if(f==="mes"){$("nRepLb").textContent="Repetir por (meses)";$("nRep").max=120}}
 $("forma").onchange=()=>{const f=$("forma").value;$("nRep").value=f==="mes"?12:2;setDTipo(dTipo)};
+/* recorrentes sem fim (aluguel...): sempre deixa os próximos 12 meses criados em Contas */
+function estenderRec(){let n=0;const SR={};bills.forEach(b=>{if(b.rec&&b.serie)(SR[b.serie]=SR[b.serie]||[]).push(b)});
+  const lim=addMes(hoje,12);
+  Object.values(SR).forEach(L=>{L.sort((a,b)=>a.n-b.n);let u=L[L.length-1];const b0=L.find(x=>x.ini)||L[0],ini=b0.ini||b0.venc;
+    while(u.venc<lim&&n<500){const k=u.n+1;u={...u,id:u.serie+k,n:k,venc:addMes(ini,k-1),pago:false};bills.push(u);n++}});
+  return n}
 function infoDl(){
   if(dTipo!=="card"){const f=$("forma").value,n=parseInt($("nRep").value,10)||0,v=parseFloat($("val").value)||0,d=$("data").value,pg=dTipo==="in"?"recebid":"pag";
+    if(f==="rec"&&d){$("dlInfo").textContent=`${brl(v)} todo mês a partir de ${ymS(d)}, sem data para acabar. Fica em Contas${dTipo==="in"?" a receber":" a pagar"}, sempre com os próximos 12 meses e lembrete; para parar, exclua o mês a partir do qual não ${dTipo==="in"?"recebe":"paga"} mais.`;return}
     if(f==="1"||!d||n<2){$("dlInfo").textContent="";return}
     const ate=ymS(addMes(d,n-1));
     $("dlInfo").textContent=(f==="parc"?`${n}x de ${brl(v/n)}, de ${ymS(d)} até ${ate}.`:`${brl(v)} por mês, de ${ymS(d)} até ${ate}.`)+` Todas ficam em Contas${dTipo==="in"?" a receber":" a pagar"}, com lembrete; marque cada uma quando ${dTipo==="in"?"receber":"pagar"}.`;return}
@@ -907,6 +914,9 @@ $("f").onsubmit=e=>{
     const pc=Math.floor(val/n*100)/100;
     for(let i=0;i<n;i++)ctx.push({id:serie+i,serie,card:c.id,desc,cat,data,n:i+1,total:n,val:i===n-1?Math.round((val-pc*(n-1))*100)/100:pc,fat:ymAdd(f,i)});
     save();$("dl").close();render();toast(n>1?`Compra em ${n}x: faturas de ${mesN(f)} a ${mesN(ymAdd(f,n-1))}`:`Compra na fatura de ${mesN(f)}`);return;
+  }else if($("forma").value==="rec"){
+    const serie=uid();bills.push({id:serie+1,serie,n:1,total:0,rec:true,ini:data,tipo:dTipo==="in"?"in":"out",cat,desc,val,venc:data,pago:false});estenderRec();
+    $("mes").value=data.slice(0,7);save();$("dl").close();render();toast(`${desc} lançado todo mês, sem data para acabar`);return;
   }else if($("forma").value!=="1"&&(parseInt($("nRep").value,10)||0)>=2){
     const parc=$("forma").value==="parc",n=Math.max(2,Math.min(parc?48:120,parseInt($("nRep").value,10)||2)),serie=uid(),pc=parc?Math.floor(val/n*100)/100:val;
     for(let i=0;i<n;i++){const b={id:serie+i,serie,n:i+1,total:n,tipo:dTipo==="in"?"in":"out",cat,desc,val:parc&&i===n-1?Math.round((val-pc*(n-1))*100)/100:pc,venc:addMes(data,i),pago:false};
@@ -962,14 +972,17 @@ $("fb").onsubmit=e=>{
 $("contas").onclick=e=>{
   const t=e.target,p=t.dataset&&t.dataset.pay,d=t.dataset&&t.dataset.del;
   if(p){const b=bills.find(x=>x.id==p);if(!b)return;b.pago=t.checked;tx=tx.filter(x=>x.bill!==b.id);if(b.pago)tx.push({id:uid(),tipo:b.tipo==="in"?"in":"out",desc:b.desc,val:b.val,data:b.venc,cat:b.cat||(b.tipo==="in"?"Extra":"Contas"),bill:b.id});save();render()}
-  if(d){const id=Number(d);destr(()=>{bills=bills.filter(x=>x.id!==id);tx=tx.filter(x=>x.bill!==id)},"Conta excluída")}
+  if(d){const id=Number(d),b=bills.find(x=>x.id===id);
+    if(b&&b.rec){const fora=bills.filter(x=>x.serie===b.serie&&x.venc>=b.venc&&(!x.pago||x.id===id)).map(x=>x.id);
+      destr(()=>{bills=bills.filter(x=>!fora.includes(x.id));bills.forEach(x=>{if(x.serie===b.serie)x.rec=false});tx=tx.filter(x=>!fora.includes(x.bill))},`${b.desc}: não repete mais a partir de ${ymS(b.venc)}`);return}
+    destr(()=>{bills=bills.filter(x=>x.id!==id);tx=tx.filter(x=>x.bill!==id)},"Conta excluída")}
 };
 function renderContas(){
   const m=mes(),B=bills.filter(b=>b.venc.startsWith(m)).sort((a,b)=>a.venc.localeCompare(b.venc));
   $("contas").innerHTML=B.length?B.map(b=>{
     const atraso=!b.pago&&b.venc<hoje,rec=b.tipo==="in";
     const SR=b.serie?bills.filter(x=>x.serie===b.serie):[],rest=SR.filter(x=>!x.pago).length;
-    const prog=b.total>1?` · ${b.n}/${b.total} · ${rest?`faltam ${rest}`:"quitada"}`:"";
+    const prog=b.rec?" · todo mês":b.total>1?` · ${b.n}/${b.total} · ${rest?`faltam ${rest}`:"quitada"}`:"";
     return `<li><input type="checkbox" data-pay="${b.id}" ${b.pago?"checked":""} aria-label="Marcar ${esc(b.desc)} como ${rec?"recebida":"paga"}"><div class="t" style="cursor:default"><div style="${b.pago?"text-decoration:line-through;opacity:.6":""}">${esc(b.desc)}</div><small class="${atraso?"out":""}">${atraso?"Vencida · ":""}${rec?"a receber":"vence"} ${dm(b.venc)}${prog}</small></div><span class="v ${rec?"in":""}">${rec?"+ ":""}${brl(b.val)}</span><button class="x" aria-label="Excluir ${esc(b.desc)}" data-del="${b.id}">×</button></li>`}).join(""):`<li class="empty">Nenhuma conta neste mês. Adicione acima.</li>`;
 }
 
@@ -1701,7 +1714,7 @@ window.VX_RECEBER=function(itens){
   if(n){save();render();toast(n===1?"1 lançamento chegou pelo Telegram":`${n} lançamentos chegaram pelo Telegram`)}
   return n;
 };
-fillCats($("bCat"),"out","Contas");updInfo();autoSal();autoRendAll();snapInv();render();route();
+fillCats($("bCat"),"out","Contas");updInfo();autoSal();if(estenderRec())save();autoRendAll();snapInv();render();route();
 if(window.VX_APP_START)window.VX_APP_START();
 }
 if(window.VX_BOOT)window.VX_BOOT(VeltrixApp);else VeltrixApp();
